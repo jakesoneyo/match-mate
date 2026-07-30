@@ -1,0 +1,15 @@
+{
+  "name": "match-mate",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "pnpm --filter @match-mate/shared build && pnpm --filter api build && pnpm --filter web build",
+    "test": "pnpm --filter @match-mate/shared test && pnpm --filter api test",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "dev:api": "pnpm --filter api start:dev",
+    "dev:web": "pnpm --filter web dev"
+  }
+}
