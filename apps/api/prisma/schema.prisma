@@ -1,0 +1,368 @@
+// MATCH MATE 데이터 모델. DATA-MODEL.md 2장을 그대로 옮긴 것 — 모델 12개 · enum 10개.
+// Prisma 7: datasource url/directUrl은 prisma.config.ts에서 지정한다(스키마에는 쓰지 않는다).
+
+generator client {
+  provider = "prisma-client" // v7 기본 생성기(ESM 지원, Rust 엔진 없음)
+  output   = "../src/generated/prisma" // .gitignore 대상
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─────────────────────────── enums ───────────────────────────
+enum Role {
+  ADMIN
+  MEMBER
+}
+
+enum Rating {
+  S
+  A
+  B
+  C
+}
+
+enum Position {
+  PIVO
+  ALA
+  FIXO
+  GOLEIRO
+}
+
+enum VoteStatus {
+  GOING
+  NOT_GOING
+  UNDECIDED
+}
+
+enum CheckinSource {
+  SELF
+  ADMIN
+  GEOFENCE // Phase 2 자리
+}
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  FINISHED
+  CANCELED
+}
+
+enum MomStatus {
+  NOT_OPEN
+  OPEN
+  REVEALED
+  SKIPPED
+}
+
+enum Squad {
+  A
+  B
+  C
+}
+
+enum GameWinner {
+  A
+  B
+  C
+  DRAW
+}
+
+enum FeedbackStatus {
+  NEW
+  IN_PROGRESS
+  DONE
+}
+
+// ─────────────────────────── team ───────────────────────────
+model Team {
+  id         String  @id @default(uuid()) @db.Uuid
+  name       String  @db.VarChar(40)
+  inviteCode String  @unique @db.VarChar(12)
+  /// 데모 팀 격리 플래그 — admin 계정은 isDemo=true 팀에만 속한다
+  isDemo     Boolean @default(false)
+
+  // 정기 일정 (스케줄러가 이 값으로 매치를 미리 만든다)
+  regularWeekday   Int?    @db.SmallInt // 0=일 ~ 6=토
+  regularTime      String? @db.VarChar(5) // "20:00" — timezone 기준 로컬 시각
+  regularVenueName String? @db.VarChar(60)
+  regularVenueAddr String? @db.VarChar(160)
+  timezone         String  @default("Asia/Seoul") @db.VarChar(40)
+
+  /// 지각 유예(분). 판정 결과는 체크 행에 확정 저장되므로 이 값을 바꿔도 과거는 불변
+  lateGraceMinutes Int @default(5)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  users     User[]
+  matches   Match[]
+  jerseys   SquadJersey[]
+  feedbacks FeedbackPost[]
+  momAwards MomAward[]
+
+  @@map("teams")
+}
+
+model SquadJersey {
+  id       String @id @default(uuid()) @db.Uuid
+  teamId   String @db.Uuid
+  squad    Squad
+  label    String @db.VarChar(20) // "주황"
+  colorHex String @db.VarChar(7) // "#F97316"
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, squad])
+  @@map("squad_jerseys")
+}
+
+// ─────────────────────────── user ───────────────────────────
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  teamId       String   @db.Uuid
+  /// 데모 계정은 값이 'admin' — 이메일 형식 검증 예외는 로그인 스키마에만 존재
+  email        String   @unique @db.VarChar(255)
+  passwordHash String   @db.VarChar(60) // bcrypt cost 10
+  name         String   @db.VarChar(30)
+  role         Role     @default(MEMBER)
+  /// 관리자가 부여하는 실력 등급 — 전력 산출의 70% 가중치
+  rating       Rating   @default(B)
+  position     Position @default(ALA)
+  joinedAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  team          Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  refreshTokens RefreshToken[]
+  votes         AttendanceVote[]
+  checks        AttendanceCheck[] @relation("CheckOwner")
+  checkedByMe   AttendanceCheck[] @relation("CheckedBy")
+  assignments   TeamAssignment[]
+  invitedGuests MatchGuest[]
+  momTargeted   MomVote[]
+  momAwards     MomAward[]
+  feedbackPosts FeedbackPost[]
+
+  @@index([teamId, role])
+  @@index([teamId, position])
+  @@map("users")
+}
+
+model RefreshToken {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  /// 원문이 아니라 sha256(token). DB가 유출돼도 토큰을 그대로 쓸 수 없다
+  tokenHash String @unique @db.Char(64)
+  /// 같은 로그인에서 파생된 토큰 계보. 재사용 탐지 시 이 단위로 전부 폐기한다
+  familyId     String    @db.Uuid
+  replacedById String?   @db.Uuid
+  clientType   String    @default("web") @db.VarChar(10) // web | mobile (Phase 2)
+  expiresAt    DateTime  @db.Timestamptz(3)
+  revokedAt    DateTime? @db.Timestamptz(3)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+// ─────────────────────────── match ───────────────────────────
+model Match {
+  id        String      @id @default(uuid()) @db.Uuid
+  teamId    String      @db.Uuid
+  kickoffAt DateTime    @db.Timestamptz(3)
+  status    MatchStatus @default(SCHEDULED)
+
+  venueName    String? @db.VarChar(60)
+  venueAddress String? @db.VarChar(160)
+  /// ▼ Phase 2(지오펜싱) 대비 컬럼. Phase 1 로직은 읽지 않는다 — 나중에 마이그레이션을 다시 하지 않기 위해 지금 만든다
+  venueLat     Decimal? @db.Decimal(10, 7)
+  venueLng     Decimal? @db.Decimal(10, 7)
+  venueRadiusM Int?
+
+  /// 팀 분할 결과 버전 — 소켓 이벤트에 실어 늦게 도착한 이벤트를 클라이언트가 버릴 수 있게 한다
+  teamsVersion Int     @default(0)
+  /// 분할·오프닝추첨에 쓴 시드. 저장해 두면 "그때 그 결과"를 언제든 재현할 수 있다
+  splitSeed    BigInt?
+  squadCount   Int?
+  bracketSeed  BigInt?
+
+  momStatus     MomStatus @default(NOT_OPEN)
+  momRevealedAt DateTime? @db.Timestamptz(3)
+  endedAt       DateTime? @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  team        Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  votes       AttendanceVote[]
+  checks      AttendanceCheck[]
+  guests      MatchGuest[]
+  assignments TeamAssignment[]
+  games       BracketGame[]
+  momVotes    MomVote[]
+  momAwards   MomAward[]
+
+  /// 정기 매치 스케줄러가 하루에 몇 번 돌아도 중복 생성되지 않게 하는 최종 방어선(SC-20)
+  @@unique([teamId, kickoffAt])
+  @@index([teamId, kickoffAt(sort: Desc)])
+  @@index([momStatus, endedAt])
+  @@map("matches")
+}
+
+// ─────────────────────── attendance ───────────────────────
+model AttendanceVote {
+  id      String     @id @default(uuid()) @db.Uuid
+  matchId String     @db.Uuid
+  userId  String     @db.Uuid
+  status  VoteStatus
+  /// 동반 용병 수(0~3). 이 값에 맞춰 MatchGuest 행이 동기화된다
+  guestCount Int      @default(0) @db.SmallInt
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, userId])
+  @@index([matchId, status])
+  @@map("attendance_votes")
+}
+
+model AttendanceCheck {
+  id        String        @id @default(uuid()) @db.Uuid
+  matchId   String        @db.Uuid
+  userId    String        @db.Uuid
+  checkedAt DateTime      @default(now()) @db.Timestamptz(3)
+  /// 판정 당시 team.lateGraceMinutes 기준으로 확정한 사실. 규칙이 바뀌어도 과거는 흔들리지 않는다
+  isLate      Boolean       @default(false)
+  source      CheckinSource @default(SELF)
+  checkedById String?       @db.Uuid // ADMIN 대리 체크 시 누가 눌렀는지
+
+  match     Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user      User  @relation("CheckOwner", fields: [userId], references: [id], onDelete: Cascade)
+  checkedBy User? @relation("CheckedBy", fields: [checkedById], references: [id], onDelete: SetNull)
+
+  @@unique([matchId, userId])
+  @@index([userId, matchId])
+  @@map("attendance_checks")
+}
+
+model MatchGuest {
+  id          String   @id @default(uuid()) @db.Uuid
+  matchId     String   @db.Uuid
+  invitedById String   @db.Uuid
+  name        String   @default("게스트") @db.VarChar(30)
+  /// 이력이 없으므로 기본 B/ALA로 시작하고 관리자가 조정한다
+  rating      Rating   @default(B)
+  position    Position @default(ALA)
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  match      Match           @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  invitedBy  User            @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+  assignment TeamAssignment?
+
+  @@index([matchId])
+  @@map("match_guests")
+}
+
+// ─────────────────────── team split ───────────────────────
+model TeamAssignment {
+  id      String @id @default(uuid()) @db.Uuid
+  matchId String @db.Uuid
+  /// userId와 guestId 중 정확히 하나만 채워진다(DB CHECK 제약으로 강제 — 5-2 참고)
+  userId         String? @db.Uuid
+  guestId        String? @unique @db.Uuid
+  squad          Squad
+  jerseyColorHex String  @db.VarChar(7)
+  /// 계산 근거 보존 — "왜 이 팀인가"를 화면에서 설명하고, 사후 검증도 가능하게 한다
+  powerSnapshot Decimal @db.Decimal(6, 2)
+
+  match Match       @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User?       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guest MatchGuest? @relation(fields: [guestId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, userId])
+  @@index([matchId, squad])
+  @@index([userId, matchId]) // 승률 배치 집계용
+  @@map("team_assignments")
+}
+
+// ───────────────────────── bracket ─────────────────────────
+model BracketGame {
+  id        String @id @default(uuid()) @db.Uuid
+  matchId   String @db.Uuid
+  gameNo    Int
+  squadHome Squad
+  squadAway Squad
+  homeScore Int?
+  awayScore Int?
+  /// null = 아직 안 치른 경기. DRAW 포함(무승부는 '원정이 패자' 룰로 다음 대진이 결정된다)
+  winnerSquad GameWinner?
+  playedAt    DateTime?   @db.Timestamptz(3)
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, gameNo])
+  @@index([matchId])
+  @@map("bracket_games")
+}
+
+// ─────────────────────────── MOM ───────────────────────────
+/// ⭐ 투표자와 유저를 의도적으로 끊는다.
+///  - userId 컬럼도, User FK도 존재하지 않는다
+///  - voterHash = HMAC-SHA256(MOM_VOTE_SECRET, `${matchId}:${userId}`)
+///  - matchId를 해시 입력에 넣으므로 매치마다 다른 해시 → 매치 간 투표 패턴 연결 불가
+model MomVote {
+  id        String   @id @default(uuid()) @db.Uuid
+  matchId   String   @db.Uuid
+  voterHash String   @db.Char(64)
+  targetId  String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  match  Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  target User  @relation(fields: [targetId], references: [id], onDelete: Cascade)
+
+  /// 비식별 상태에서도 1인 1표를 DB가 보장한다(SC-12)
+  @@unique([matchId, voterHash])
+  @@index([matchId, targetId])
+  @@map("mom_votes")
+}
+
+/// 개봉 시점에 확정 저장되는 수상 기록. 랭킹은 votes가 아니라 이 테이블만 읽는다
+model MomAward {
+  id      String @id @default(uuid()) @db.Uuid
+  matchId String @db.Uuid
+  /// 랭킹 쿼리에서 matches 조인을 없애기 위한 의도적 비정규화(6-3 참고)
+  teamId    String   @db.Uuid
+  userId    String   @db.Uuid
+  voteCount Int
+  awardedAt DateTime @db.Timestamptz(3)
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  team  Team  @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, userId])
+  @@index([teamId, awardedAt(sort: Desc)])
+  @@index([userId])
+  @@map("mom_awards")
+}
+
+// ───────────────────────── feedback ─────────────────────────
+model FeedbackPost {
+  id        String         @id @default(uuid()) @db.Uuid
+  teamId    String         @db.Uuid
+  authorId  String         @db.Uuid
+  title     String         @db.VarChar(120)
+  content   String         @db.Text
+  status    FeedbackStatus @default(NEW)
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @db.Timestamptz(3)
+
+  team   Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, status, createdAt(sort: Desc)])
+  @@map("feedback_posts")
+}
