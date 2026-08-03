@@ -8,42 +8,46 @@
 
 ## 1. 엔드포인트 요약
 
-| 메서드   | 경로                                        | 권한 | 설명                                             |
-| -------- | ------------------------------------------- | :--: | ------------------------------------------------ |
-| GET      | `/health`                                   |  –   | 헬스체크(DB ping 포함)                           |
-| POST     | `/auth/register`                            |  –   | 회원가입 — 초대코드 합류 **또는** 새 팀 생성     |
-| POST     | `/auth/login`                               |  –   | 로그인 (데모 계정 포함)                          |
-| POST     | `/auth/refresh`                             |  –   | access 재발급 + **refresh 회전**                 |
-| POST     | `/auth/logout`                              |  🔒  | 현재 refresh 패밀리 폐기                         |
-| GET      | `/auth/me`                                  |  🔒  | 내 정보 + 팀 요약                                |
-| GET      | `/teams/me`                                 |  🔒  | 팀 설정(정기 일정·조끼색·초대코드)               |
-| PATCH    | `/teams/me`                                 |  🛡   | 팀 설정 변경                                     |
-| POST     | `/teams/me/invite-code`                     |  🛡   | 초대코드 재발급                                  |
-| PUT      | `/teams/me/jerseys`                         |  🛡   | 스쿼드별 조끼 색 설정                            |
-| GET      | `/teams/me/members`                         |  🔒  | 멤버 목록(레이팅·포지션·최근 출석률)             |
-| PATCH    | `/teams/me/members/:userId`                 |  🛡   | 멤버 레이팅·포지션·권한 변경                     |
-| GET      | `/matches`                                  |  🔒  | 매치 목록(기간·상태 필터)                        |
-| POST     | `/matches`                                  |  🛡   | 매치 수동 생성                                   |
-| PATCH    | `/matches/:id`                              |  🛡   | 시각·구장 수정                                   |
-| PATCH    | `/matches/:id/status`                       |  🛡   | 상태 전이(`LIVE`/`FINISHED`/`CANCELED`)          |
-| **GET**  | **`/matches/:id/board`**                    |  🔒  | ⭐ **매치 전체 스냅샷**(재연결 복구의 단일 경로) |
-| PUT      | `/matches/:id/vote`                         |  🔒  | 내 참석 투표(+용병 수) — upsert                  |
-| GET      | `/matches/:id/non-voters`                   |  🛡   | 미투표자 목록                                    |
-| PATCH    | `/matches/:id/guests/:guestId`              |  🛡   | 용병 이름·레이팅·포지션 조정                     |
-| POST     | `/matches/:id/checkin`                      |  🔒  | 출석 체크(`SELF` / `ADMIN` 대리)                 |
-| DELETE   | `/matches/:id/checkin/:userId`              |  🛡   | 출석 체크 취소                                   |
-| **POST** | **`/matches/:id/team-split`**               |  🛡   | ⭐ **밸런스 팀 자동 분할 실행**                  |
-| PATCH    | `/matches/:id/team-split/swap`              |  🛡   | 두 명 수동 스왑(현장 보정)                       |
-| POST     | `/matches/:id/bracket/draw`                 |  🛡   | 오프닝 추첨(무작위는 여기 한 곳뿐)               |
-| PUT      | `/matches/:id/bracket/games/:gameNo/result` |  🛡   | ⭐ 스코어 입력·**정정** → 이후 대진 재생성       |
-| POST     | `/matches/:id/mom/vote`                     |  🔒  | MOM 익명 투표(출석자만, 1인 1표)                 |
-| GET      | `/matches/:id/mom`                          |  🔒  | 진행률 또는 개봉 결과                            |
-| GET      | `/rankings/mom`                             |  🔒  | 월간 MOM 랭킹                                    |
-| GET      | `/rankings/attendance`                      |  🔒  | 기간별 출석률 랭킹                               |
-| GET      | `/feedback`                                 |  🔒  | 피드백 목록(상태 필터·페이지네이션)              |
-| POST     | `/feedback`                                 |  🔒  | 피드백 작성                                      |
-| PATCH    | `/feedback/:id/status`                      |  🛡   | 상태 변경                                        |
-| POST     | `/app-feedback`                             |  🔒  | 앱 자체 피드백(개발자 전용, 쓰기 전용, F5-4)     |
+| 메서드   | 경로                                        | 권한 | 설명                                                               |
+| -------- | ------------------------------------------- | :--: | ------------------------------------------------------------------ |
+| GET      | `/health`                                   |  –   | 헬스체크(DB ping 포함)                                             |
+| POST     | `/auth/register`                            |  –   | 회원가입 — 초대코드 합류 **또는** 새 팀 생성                       |
+| POST     | `/auth/login`                               |  –   | 로그인 (데모 계정 포함)                                            |
+| POST     | `/auth/refresh`                             |  –   | access 재발급 + **refresh 회전**                                   |
+| POST     | `/auth/logout`                              |  🔒  | 현재 refresh 패밀리 폐기                                           |
+| GET      | `/auth/me`                                  |  🔒  | 내 정보 + 팀 요약                                                  |
+| GET      | `/auth/oauth/:provider`                     |  –   | F6. `google\|kakao\|naver` — 프로바이더 콘센트 화면으로 리다이렉트 |
+| GET      | `/auth/oauth/:provider/callback`            |  –   | F6. 콜백 — 최초면 가입(초대코드/새팀), 기존이면 로그인             |
+| GET      | `/teams/me/chat`                            |  🔒  | F7. 팀 채팅 이력(커서 페이지네이션)                                |
+| POST     | `/teams/me/chat`                            |  🔒  | F7. 채팅 메시지 전송                                               |
+| GET      | `/teams/me`                                 |  🔒  | 팀 설정(정기 일정·조끼색·초대코드)                                 |
+| PATCH    | `/teams/me`                                 |  🛡   | 팀 설정 변경                                                       |
+| POST     | `/teams/me/invite-code`                     |  🛡   | 초대코드 재발급                                                    |
+| PUT      | `/teams/me/jerseys`                         |  🛡   | 스쿼드별 조끼 색 설정                                              |
+| GET      | `/teams/me/members`                         |  🔒  | 멤버 목록(레이팅·포지션·최근 출석률)                               |
+| PATCH    | `/teams/me/members/:userId`                 |  🛡   | 멤버 레이팅·포지션·권한 변경                                       |
+| GET      | `/matches`                                  |  🔒  | 매치 목록(기간·상태 필터)                                          |
+| POST     | `/matches`                                  |  🛡   | 매치 수동 생성                                                     |
+| PATCH    | `/matches/:id`                              |  🛡   | 시각·구장 수정                                                     |
+| PATCH    | `/matches/:id/status`                       |  🛡   | 상태 전이(`LIVE`/`FINISHED`/`CANCELED`)                            |
+| **GET**  | **`/matches/:id/board`**                    |  🔒  | ⭐ **매치 전체 스냅샷**(재연결 복구의 단일 경로)                   |
+| PUT      | `/matches/:id/vote`                         |  🔒  | 내 참석 투표(+용병 수) — upsert                                    |
+| GET      | `/matches/:id/non-voters`                   |  🛡   | 미투표자 목록                                                      |
+| PATCH    | `/matches/:id/guests/:guestId`              |  🛡   | 용병 이름·레이팅·포지션 조정                                       |
+| POST     | `/matches/:id/checkin`                      |  🔒  | 출석 체크(`SELF` / `ADMIN` 대리)                                   |
+| DELETE   | `/matches/:id/checkin/:userId`              |  🛡   | 출석 체크 취소                                                     |
+| **POST** | **`/matches/:id/team-split`**               |  🛡   | ⭐ **밸런스 팀 자동 분할 실행**                                    |
+| PATCH    | `/matches/:id/team-split/swap`              |  🛡   | 두 명 수동 스왑(현장 보정)                                         |
+| POST     | `/matches/:id/bracket/draw`                 |  🛡   | 오프닝 추첨(무작위는 여기 한 곳뿐)                                 |
+| PUT      | `/matches/:id/bracket/games/:gameNo/result` |  🛡   | ⭐ 스코어 입력·**정정** → 이후 대진 재생성                         |
+| POST     | `/matches/:id/mom/vote`                     |  🔒  | MOM 익명 투표(출석자만, 1인 1표)                                   |
+| GET      | `/matches/:id/mom`                          |  🔒  | 진행률 또는 개봉 결과                                              |
+| GET      | `/rankings/mom`                             |  🔒  | 월간 MOM 랭킹                                                      |
+| GET      | `/rankings/attendance`                      |  🔒  | 기간별 출석률 랭킹                                                 |
+| GET      | `/feedback`                                 |  🔒  | 피드백 목록(상태 필터·페이지네이션)                                |
+| POST     | `/feedback`                                 |  🔒  | 피드백 작성                                                        |
+| PATCH    | `/feedback/:id/status`                      |  🛡   | 상태 변경                                                          |
+| POST     | `/app-feedback`                             |  🔒  | 앱 자체 피드백(개발자 전용, 쓰기 전용, F5-4)                       |
 
 **없는 것**: 매치 삭제(=`status: CANCELED`), 유저 삭제, 팀 삭제, 소켓을 통한 쓰기, `GET /app-feedback`(개발자가 DB 직접 확인).
 
@@ -198,6 +202,27 @@ Phase 1은 웹 쿠키 계약 하나만 구현한다. 요청은 `rt` 쿠키로 �
 ```
 
 `inviteCode`는 **ADMIN에게만** 채워서 내려준다(MEMBER에게는 `null`).
+
+### `GET /auth/oauth/:provider` (F6)
+
+`provider`는 `google | kakao | naver`. 쿼리로 가입 의도를 받아 서명된 `state`에 실어 프로바이더로 리다이렉트한다.
+
+```
+GET /auth/oauth/google?intent=join&inviteCode=ABCD1234
+GET /auth/oauth/google?intent=create&teamName=한발더FC
+GET /auth/oauth/google?intent=login   // 이미 연동된 계정의 재로그인
+```
+
+### `GET /auth/oauth/:provider/callback` (F6)
+
+프로바이더가 code를 실어 리다이렉트. 서버가 프로필(이메일·providerAccountId)을 조회한 뒤:
+
+1. `OAuthAccount(provider, providerAccountId)`가 이미 있음 → 로그인 처리, `state`는 무시
+2. 없고 `state.intent === 'join'` → `register()`의 초대코드 분기와 동일 트랜잭션, `passwordHash: null` + `OAuthAccount` 행 생성
+3. 없고 `state.intent === 'create'` → `register()`의 새팀 분기와 동일
+4. 이메일이 **이미 비밀번호 계정으로 존재** → 409 `EMAIL_LINKED_TO_PASSWORD_ACCOUNT` (F6-5, 자동 연동 안 함)
+
+성공 시 `/auth/login`과 동일한 `AuthPayload`(쿠키 세팅 포함)를 프론트 콜백 라우트로 리다이렉트하며 전달한다.
 
 ---
 
@@ -855,6 +880,36 @@ DATA-MODEL 6-2 (b)와 같은 집계를 재사용한다.
 
 ---
 
+## 11b. Team Chat (F7)
+
+### `GET /teams/me/chat?cursor=&limit=20` 🔒
+
+```jsonc
+// 200
+{
+  "items": [
+    {
+      "id": "uuid",
+      "author": { "id": "uuid", "name": "데모관리자" },
+      "content": "오늘 다들 오시나요",
+      "createdAt": "...",
+    },
+  ],
+  "nextCursor": "uuid | null",
+}
+```
+
+### `POST /teams/me/chat` 🔒
+
+```jsonc
+{ "content": "..." } // 1~2000자
+// 201 — 저장 커밋 후 chat:message 소켓 브로드캐스트(13장 참고)
+```
+
+**실시간 있음** — F5(팀내 건의함)와 달리 F7은 즉시성이 핵심이라 소켓을 붙인다.
+
+---
+
 ## 12. Health
 
 ```jsonc
@@ -868,13 +923,13 @@ DATA-MODEL 6-2 (b)와 같은 집계를 재사용한다.
 
 ### 13-1. 연결
 
-| 항목      | 값                                                                       |
-| --------- | ------------------------------------------------------------------------ |
-| URL       | REST와 **동일 오리진·동일 포트**(기본 네임스페이스 `/`)                  |
-| 인증      | `handshake.auth.token` = REST와 **같은 access token**                    |
-| 인증 시점 | 연결 시 1회(`server.use()` 미들웨어). 실패 시 `next(new Error(...))`     |
-| 자동 룸   | 인증 성공 시 `team:{teamId}` 자동 join (현재 미사용 · Phase 2 확장 자리) |
-| 매치 룸   | 클라이언트가 `match:join`을 보내야 join. **서버가 팀 소속을 검증**한다   |
+| 항목      | 값                                                                                                                                  |
+| --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| URL       | REST와 **동일 오리진·동일 포트**(기본 네임스페이스 `/`)                                                                             |
+| 인증      | `handshake.auth.token` = REST와 **같은 access token**                                                                               |
+| 인증 시점 | 연결 시 1회(`server.use()` 미들웨어). 실패 시 `next(new Error(...))`                                                                |
+| 자동 룸   | 인증 성공 시 `team:{teamId}` 자동 join — **F7 팀 채팅 실시간 전달에 사용**(Phase 1엔 준비만 해두고 미사용이었던 자리를 F7이 채웠다) |
+| 매치 룸   | 클라이언트가 `match:join`을 보내야 join. **서버가 팀 소속을 검증**한다                                                              |
 
 ```ts
 const socket = io(import.meta.env.VITE_API_URL, {
@@ -906,6 +961,12 @@ socket.on("connect_error", (err) => {
 | `bracket:updated`    | 결과 입력·정정 커밋 후           | `{ matchId, games, nextGame, standings }` (**전체 스냅샷**)                                        | `bracket` 통째로 교체                              |
 | `mom:progress`       | MOM 투표 커밋 후 / MOM 오픈 시   | `{ matchId, votedCount, eligibleCount }` ← **대상 정보 없음**                                      | `mom` 진행률만 갱신                                |
 | `mom:revealed`       | 개봉 트랜잭션 커밋 후 **1회**    | `{ matchId, revealedAt, totalVotes, winners, distribution \| null }`                               | `mom.result` 채우고 결과 카드 노출                 |
+
+**`team:{teamId}` 룸 브로드캐스트(F7, 매치 룸과 별개)**
+
+| 이벤트         | 트리거            | payload                                            | 클라이언트 처리                   |
+| -------------- | ----------------- | -------------------------------------------------- | --------------------------------- |
+| `chat:message` | 채팅 전송 커밋 후 | `{ id, author: { id, name }, content, createdAt }` | 채팅 목록에 append(중복이면 무시) |
 
 **규칙 4개**
 

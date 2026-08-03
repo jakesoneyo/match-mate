@@ -384,6 +384,65 @@ SPEC 4장 SC-1 ~ SC-21을 순서대로 실제 수행하고 결과를 기록. 자
 
 ---
 
+## 덩어리 F — 소셜 로그인(F6) + 팀 채팅(F7) 백엔드 (implementer 1회 위임, 2026-08-04 추가)
+
+**목표: OAuth 3종(구글·카카오·네이버) + 팀 채팅이 API 레벨에서 완결되고, 통합/단위 테스트로 검증됨.**
+
+### F-1. 스키마 (30분)
+
+- `schema.prisma`: `OAuthAccount`(DATA-MODEL 참고), `ChatMessage`, `RefreshToken.clientType` 복원, `User.passwordHash` nullable로 변경
+- 마이그레이션 1개(이 전체 덩어리에서 스키마 변경은 이거 하나로 묶는다 — F6/F7이 각자 마이그레이션을 만들면 충돌 위험)
+
+### F-2. OAuth 백엔드 (90분)
+
+- `passport-google-oauth20` · `passport-kakao` · `passport-naver` 각 전략 등록. `.env`에 `GOOGLE_CLIENT_ID/SECRET`·`KAKAO_CLIENT_ID/SECRET`·`NAVER_CLIENT_ID/SECRET` 자리만 만든다(실제 키 없이도 로컬 개발·빌드가 깨지면 안 됨 — 키 미설정 시 해당 전략만 비활성화하고 나머지는 정상 동작)
+- `GET /auth/oauth/:provider`, `GET /auth/oauth/:provider/callback` (API.md 3장 그대로)
+- `state`는 `{ intent, inviteCode?, teamName? }`를 JWT로 서명(만료 5분)
+- 콜백 로직은 기존 `AuthService.register()`의 초대코드/새팀 분기를 **재사용**한다(새로 안 짠다) — `passwordHash: null` + `OAuthAccount` 생성만 추가
+- F6-5(이메일 충돌) 409 처리
+
+### F-3. 팀 채팅 백엔드 (60분)
+
+- `GET /teams/me/chat`(커서 페이지네이션), `POST /teams/me/chat`
+- `MatchGateway`의 기존 `team:{teamId}` 자동 join 자리를 그대로 쓴다 — 새 게이트웨이 안 만든다
+- 저장 커밋 후에만 `chat:message` emit(pingboard 원칙)
+
+### F-4. 테스트 (45분)
+
+- 단위: OAuth 콜백의 3가지 분기(신규-초대코드/신규-새팀/기존-로그인), 이메일 충돌 409
+- 통합(Testcontainers): 다른 팀 채팅 조회 시 404(팀 격리), `OAuthAccount` unique 제약(같은 프로바이더 계정 중복 연동 방지)
+
+### F 완료 조건
+
+- [ ] `.env`에 실제 키를 안 넣은 상태에서도 `pnpm --filter api build`·기존 이메일/비밀번호 로그인 전부 정상
+- [ ] `pnpm test` / `test:int` 통과
+- [ ] Swagger `/docs`에 신규 엔드포인트 노출
+
+---
+
+## 덩어리 G — 소셜 로그인 + 채팅 프론트엔드 (implementer 1회 위임)
+
+**F 완료 후 진행.**
+
+- 로그인/회원가입 화면에 "Google로 계속하기" · "카카오로 계속하기" · "네이버로 계속하기" 버튼(회원가입 화면에서는 초대코드/새팀 입력값을 유지한 채 버튼 클릭 시 쿼리로 실어 보낸다)
+- OAuth 콜백 리다이렉트를 받는 프론트 라우트(예: `/auth/callback`) — 토큰 수신 후 기존 로그인 성공 처리와 동일 경로 재사용
+- 네비게이션에 "채팅" 탭 추가. 메시지 목록(무한스크롤 또는 "이전 메시지 더보기") + 입력창. `useTeamSocket` 훅을 새로 만들거나 `useMatchSocket`과 공유 가능한 부분은 추출(중복 최소화)
+- 완료 조건: 실제 브라우저로 (키가 없으면) 이메일/비밀번호 로그인 정상 동작 확인 + 채팅 두 브라우저 컨텍스트로 실시간 확인
+
+---
+
+## 덩어리 H — Expo React Native 앱 (Phase 1.5, 새 implementer 위임 — 별도 세션 권장)
+
+**G 완료 후 진행. 규모가 커서 이 문서의 다른 덩어리들과 달리 한 번의 구현 위임으로 안 끝날 가능성이 높다 — 최소 뼈대(인증+매치 상세 board+소켓)부터 먼저 검증하고 나머지 화면은 이어서.**
+
+- Expo 프로젝트 생성, `packages/shared` 워크스페이스 의존성으로 import
+- 인증: 이메일/비밀번호 + OAuth 3종, `expo-secure-store`에 refresh 토큰 저장(`X-Client-Type: mobile` 분기 사용)
+- 소켓: `match:{matchId}`·`team:{teamId}` 룸 재사용, 앱 백그라운드/포그라운드 전환 시 재연결 처리
+- 화면: 로그인 → 대시보드 → 매치 상세(투표·출석·팀분할·대진·MOM) → 채팅 — 웹과 동일한 API 계약이므로 화면 구조만 새로 짠다(비즈니스 로직 재구현 없음)
+- 이 덩어리는 시작 전에 범위(전체 화면 이식 vs 핵심 화면만)를 다시 확인한다
+
+---
+
 ## 리스크와 컷 라인
 
 시간이 부족하면 **이 순서로 잘라낸다**(위에서부터 먼저 버림).

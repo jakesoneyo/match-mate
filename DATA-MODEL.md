@@ -174,11 +174,12 @@ model Team {
 
   createdAt         DateTime @default(now()) @db.Timestamptz(3)
 
-  users        User[]
-  matches      Match[]
-  jerseys      SquadJersey[]
-  feedbacks    FeedbackPost[]
-  momAwards    MomAward[]
+  users         User[]
+  matches       Match[]
+  jerseys       SquadJersey[]
+  feedbacks     FeedbackPost[]
+  momAwards     MomAward[]
+  chatMessages  ChatMessage[]
 
   @@map("teams")
 }
@@ -202,7 +203,8 @@ model User {
   teamId       String   @db.Uuid
   /// 데모 계정은 값이 'admin' — 이메일 형식 검증 예외는 로그인 스키마에만 존재
   email        String   @unique @db.VarChar(255)
-  passwordHash String   @db.VarChar(60)          // bcrypt cost 10
+  /// 소셜 로그인 전용 계정은 null(F6-6) — 이 경우 이메일/비밀번호 로그인 경로 자체가 없다(우회 아님)
+  passwordHash String?  @db.VarChar(60)          // bcrypt cost 10
   name         String   @db.VarChar(30)
   role         Role     @default(MEMBER)
   /// 관리자가 부여하는 실력 등급 — 전력 산출의 70% 가중치
@@ -220,10 +222,35 @@ model User {
   momTargeted       MomVote[]
   momAwards         MomAward[]
   feedbackPosts     FeedbackPost[]
+  oauthAccounts     OAuthAccount[]
+  chatMessages      ChatMessage[]
 
   @@index([teamId, role])
   @@index([teamId, position])
   @@map("users")
+}
+
+enum OAuthProvider {
+  GOOGLE
+  KAKAO
+  NAVER
+}
+
+/// 소셜 로그인 연동(F6). User와 분리해 "한 유저가 여러 프로바이더를 나중에 추가로 연동"할 여지를 둔다
+/// (지금 F6-5는 이메일 충돌 시 자동연동을 안 하지만, 테이블 구조 자체는 이미 이를 지원한다)
+model OAuthAccount {
+  id                String        @id @default(uuid()) @db.Uuid
+  userId            String        @db.Uuid
+  provider          OAuthProvider
+  /// 프로바이더가 발급하는 사용자 고유 id(이메일 아님 — 이메일은 바뀔 수 있다)
+  providerAccountId String        @db.VarChar(255)
+  createdAt         DateTime      @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@unique([userId, provider])
+  @@map("oauth_accounts")
 }
 
 model RefreshToken {
@@ -234,6 +261,8 @@ model RefreshToken {
   /// 같은 로그인에서 파생된 토큰 계보. 재사용 탐지 시 이 단위로 전부 폐기한다
   familyId     String    @db.Uuid
   replacedById String?   @db.Uuid
+  /// web | mobile(Phase 1.5, ARCHITECTURE 8-1) — mobile은 /auth/refresh 응답 바디에도 토큰을 받는다
+  clientType   String    @default("web") @db.VarChar(10)
   expiresAt    DateTime  @db.Timestamptz(3)
   revokedAt    DateTime? @db.Timestamptz(3)
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
@@ -462,6 +491,23 @@ model AppFeedback {
 
   @@index([createdAt(sort: Desc)])
   @@map("app_feedback")
+}
+
+// ─────────────────────────── chat (F7) ───────────────────────────
+/// 팀당 채팅방 1개(단톡방 은유). 수정·삭제 없음(YAGNI, F7-5) — 커서 페이지네이션은
+/// (teamId, createdAt) 인덱스로 처리한다
+model ChatMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  teamId    String   @db.Uuid
+  authorId  String   @db.Uuid
+  content   String   @db.VarChar(2000)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  team   Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([teamId, createdAt(sort: Desc)])
+  @@map("chat_messages")
 }
 ```
 
