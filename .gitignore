@@ -24,3 +24,4 @@ apps/api/src/generated/
 .env
 .env.*
 !.env*.example
+.env*

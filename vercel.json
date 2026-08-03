@@ -1,0 +1,7 @@
+{
+  "buildCommand": "pnpm --filter @match-mate/shared build && pnpm --filter web build",
+  "outputDirectory": "apps/web/dist",
+  "installCommand": "pnpm install",
+  "framework": "vite",
+  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }]
+}
