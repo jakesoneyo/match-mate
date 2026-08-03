@@ -19,6 +19,11 @@ RUN pnpm install --frozen-lockfile --filter api...
 COPY packages/shared packages/shared
 COPY apps/api apps/api
 
+# 빌드 단계 전용 더미값 — `prisma generate`가 prisma.config.ts를 로드할 때 DIRECT_URL이
+# "존재하는지"만 확인하고 실제로 연결하지는 않는다. 배포 플랫폼의 런타임 환경변수(진짜 시크릿)가
+# 컨테이너 기동 시 이 값을 덮어쓰므로 여기 값은 절대 실제로 쓰이지 않는다.
+ENV DIRECT_URL="postgresql://build:build@localhost:5432/build"
+
 RUN pnpm --filter @match-mate/shared build
 RUN pnpm --filter api build
 
