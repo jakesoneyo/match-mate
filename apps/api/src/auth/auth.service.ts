@@ -1,5 +1,5 @@
 /**
- * 회원가입(초대코드 합류 | 새 팀 생성) · 로그인 · refresh · logout · me.
+ * 회원가입(초대코드 합류 | 새 팀 생성) · 로그인 · refresh · logout · me · 소셜 로그인(F6).
  * 비밀번호는 데모 계정을 포함해 예외 없이 bcrypt 정상 경로를 탄다(CLAUDE.md 규약).
  */
 import { Injectable } from '@nestjs/common';
@@ -12,12 +12,21 @@ import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '../generated/prisma/client.js';
 import { generateInviteCode } from './invite-code.util';
 import type { JwtPayload } from './jwt-payload.interface';
+import type { NormalizedOAuthProfile } from './oauth/oauth-profile.interface';
+import type { OAuthStatePayload } from './oauth/oauth-state.service';
 import {
   RefreshTokenService,
   type IssuedRefreshToken,
 } from './refresh-token.service';
 
 const BCRYPT_COST = 10;
+
+/** register()·oauthLogin() 양쪽이 채워 넣는 신규 유저의 공통 필드 */
+interface NewUserData {
+  email: string;
+  passwordHash: string | null;
+  name: string;
+}
 
 const DEFAULT_JERSEYS = [
   { squad: 'A' as const, label: '주황', colorHex: '#F97316' },
@@ -107,58 +116,172 @@ export class AuthService {
   }
 
   /**
+   * 초대코드로 기존 팀에 합류시킨다. register()의 이메일/비밀번호 경로와 F6 OAuth 경로가
+   * 함께 호출하는 공유 로직 — 트랜잭션 클라이언트(tx)를 받아 호출부가 커밋 시점을 정한다.
+   *
+   * @throws AppException 404 — 코드 존재 여부를 유추당하지 않도록 메시지를 단일화한다(API.md 3장)
+   */
+  private async joinTeamByInviteCode(
+    tx: Prisma.TransactionClient,
+    inviteCode: string,
+    userData: NewUserData,
+  ): Promise<{
+    user: Awaited<ReturnType<Prisma.TransactionClient['user']['create']>>;
+    team: Awaited<
+      ReturnType<Prisma.TransactionClient['team']['findUniqueOrThrow']>
+    >;
+  }> {
+    const existingTeam = await tx.team.findUnique({
+      where: { inviteCode },
+    });
+    if (!existingTeam) {
+      throw new AppException(
+        404,
+        'INVALID_INVITE_CODE',
+        '유효하지 않은 초대코드입니다.',
+      );
+    }
+    const createdUser = await tx.user.create({
+      data: { teamId: existingTeam.id, ...userData, role: 'MEMBER' },
+    });
+    return { user: createdUser, team: existingTeam };
+  }
+
+  /**
+   * 새 팀을 만들고 생성자를 ADMIN으로 앉힌다(초대코드·조끼 색 기본 3세트 동시 생성, B-3).
+   * register()·F6 OAuth 경로 공유 로직 — joinTeamByInviteCode와 대칭인 다른 한 분기.
+   */
+  private async createNewTeam(
+    tx: Prisma.TransactionClient,
+    teamName: string,
+    userData: NewUserData,
+  ) {
+    const createdTeam = await tx.team.create({
+      data: {
+        name: teamName,
+        inviteCode: generateInviteCode(),
+        jerseys: { createMany: { data: DEFAULT_JERSEYS } },
+      },
+    });
+    const createdUser = await tx.user.create({
+      data: { teamId: createdTeam.id, ...userData, role: 'ADMIN' },
+    });
+    return { user: createdUser, team: createdTeam };
+  }
+
+  /**
    * 초대코드 합류와 새 팀 생성은 상호 배타(스키마 refine으로 이미 보장됨).
-   * 새 팀 생성은 초대코드·조끼 색·생성자 ADMIN 부여를 한 트랜잭션으로 묶는다(B-3).
    */
   async register(
     input: RegisterInput,
   ): Promise<{ payload: AuthPayload; issued: IssuedRefreshToken }> {
     const passwordHash = await bcrypt.hash(input.password, BCRYPT_COST);
+    const userData: NewUserData = {
+      email: input.email,
+      passwordHash,
+      name: input.name,
+    };
 
     try {
       const { user, team } = await this.prisma.$transaction(async (tx) => {
         if (input.inviteCode) {
-          const existingTeam = await tx.team.findUnique({
-            where: { inviteCode: input.inviteCode },
-          });
-          // 코드 존재 여부를 유추당하지 않도록 메시지를 단일화한다(API.md 3장)
-          if (!existingTeam) {
-            throw new AppException(
-              404,
-              'INVALID_INVITE_CODE',
-              '유효하지 않은 초대코드입니다.',
-            );
-          }
-          const createdUser = await tx.user.create({
-            data: {
-              teamId: existingTeam.id,
-              email: input.email,
-              passwordHash,
-              name: input.name,
-              role: 'MEMBER',
-            },
-          });
-          return { user: createdUser, team: existingTeam };
+          return this.joinTeamByInviteCode(tx, input.inviteCode, userData);
         }
-
         // teamName 경로 — refine으로 이 분기에선 teamName이 반드시 존재한다
-        const createdTeam = await tx.team.create({
+        return this.createNewTeam(tx, input.teamName as string, userData);
+      });
+
+      return await this.buildAuthPayload(user, team);
+    } catch (e) {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002'
+      ) {
+        throw new AppException(
+          409,
+          'EMAIL_TAKEN',
+          '이미 사용 중인 이메일입니다.',
+        );
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * F6 소셜 로그인 콜백 — 3가지 분기(API.md 3장):
+   * 1) 이미 연동된 OAuthAccount가 있으면 `state`를 무시하고 로그인 처리.
+   * 2) 없고 이메일이 이미 비밀번호 계정으로 존재하면 자동 연동하지 않고 409(F6-5).
+   * 3) 없으면 `state.intent`에 따라 register()와 동일한 초대코드/새팀 분기를 태우고
+   *    `passwordHash: null` + `OAuthAccount` 행 생성을 같은 트랜잭션에 추가한다(F6-3).
+   *
+   * @throws AppException 409 `EMAIL_LINKED_TO_PASSWORD_ACCOUNT` · 404 `OAUTH_ACCOUNT_NOT_FOUND`
+   *   (intent=login인데 연동 이력이 없는 경우) · 404 `INVALID_INVITE_CODE` · 409 `EMAIL_TAKEN`
+   */
+  async oauthLogin(
+    profile: NormalizedOAuthProfile,
+    state: OAuthStatePayload,
+  ): Promise<{ payload: AuthPayload; issued: IssuedRefreshToken }> {
+    const existingLink = await this.prisma.oAuthAccount.findUnique({
+      where: {
+        provider_providerAccountId: {
+          provider: profile.provider,
+          providerAccountId: profile.providerAccountId,
+        },
+      },
+      include: { user: true },
+    });
+
+    if (existingLink) {
+      const team = await this.prisma.team.findUniqueOrThrow({
+        where: { id: existingLink.user.teamId },
+      });
+      return await this.buildAuthPayload(existingLink.user, team);
+    }
+
+    if (state.intent === 'login') {
+      throw new AppException(
+        404,
+        'OAUTH_ACCOUNT_NOT_FOUND',
+        '연동된 계정이 없습니다. 초대코드 또는 새 팀 생성으로 가입해주세요.',
+      );
+    }
+
+    // F6-5 — 이미 비밀번호 계정으로 존재하는 이메일이면 자동 연동하지 않는다
+    const existingUser = await this.prisma.user.findUnique({
+      where: { email: profile.email },
+    });
+    if (existingUser?.passwordHash) {
+      throw new AppException(
+        409,
+        'EMAIL_LINKED_TO_PASSWORD_ACCOUNT',
+        '이미 이메일/비밀번호로 가입된 계정입니다. 이메일/비밀번호로 로그인해주세요.',
+      );
+    }
+
+    const userData: NewUserData = {
+      email: profile.email,
+      passwordHash: null,
+      name: profile.name,
+    };
+
+    try {
+      const { user, team } = await this.prisma.$transaction(async (tx) => {
+        const created =
+          state.intent === 'join'
+            ? await this.joinTeamByInviteCode(
+                tx,
+                state.inviteCode as string,
+                userData,
+              )
+            : await this.createNewTeam(tx, state.teamName as string, userData);
+        await tx.oAuthAccount.create({
           data: {
-            name: input.teamName as string,
-            inviteCode: generateInviteCode(),
-            jerseys: { createMany: { data: DEFAULT_JERSEYS } },
+            userId: created.user.id,
+            provider: profile.provider,
+            providerAccountId: profile.providerAccountId,
           },
         });
-        const createdUser = await tx.user.create({
-          data: {
-            teamId: createdTeam.id,
-            email: input.email,
-            passwordHash,
-            name: input.name,
-            role: 'ADMIN',
-          },
-        });
-        return { user: createdUser, team: createdTeam };
+        return created;
       });
 
       return await this.buildAuthPayload(user, team);
@@ -180,6 +303,9 @@ export class AuthService {
   /**
    * 데모 계정(`email === 'admin'`)도 이 경로 그대로 통과한다 — 비밀번호 비교를 건너뛰는
    * 우회는 존재하지 않는다(CLAUDE.md 규약, SPEC NFR-S6).
+   *
+   * F6-6: 소셜 전용 계정(`passwordHash: null`)은 여기서 명시적으로 거부한다 — 우회 경로를
+   * 새로 만드는 게 아니라, 애초에 이 계정엔 비교할 비밀번호 자체가 없다는 뜻이다.
    */
   async login(
     input: LoginInput,
@@ -194,7 +320,7 @@ export class AuthService {
         '이메일 또는 비밀번호가 올바르지 않습니다.',
       );
 
-    if (!user) throw invalidCreds();
+    if (!user || !user.passwordHash) throw invalidCreds();
 
     const passwordOk = await bcrypt.compare(input.password, user.passwordHash);
     if (!passwordOk) throw invalidCreds();

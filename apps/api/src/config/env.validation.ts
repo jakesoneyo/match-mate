@@ -14,6 +14,17 @@ export const envSchema = z.object({
   CORS_ORIGINS: z.string().min(1),
   PORT: z.coerce.number().int().positive().default(3000),
   TZ: z.string().default('UTC'),
+  // F6 — 소셜 로그인. 값이 비어 있으면 해당 프로바이더 전략만 비활성화되고
+  // 나머지(이메일/비밀번호, 다른 프로바이더)는 영향받지 않는다(auth.module.ts 참고).
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  KAKAO_CLIENT_ID: z.string().optional(),
+  KAKAO_CLIENT_SECRET: z.string().optional(),
+  NAVER_CLIENT_ID: z.string().optional(),
+  NAVER_CLIENT_SECRET: z.string().optional(),
+  // 이 API 자신의 공개 주소(OAuth 콜백 URL 조립용) · 로그인 성공 후 되돌아갈 프론트 주소.
+  API_BASE_URL: z.string().default('http://localhost:3000'),
+  WEB_APP_URL: z.string().default('http://localhost:5173'),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

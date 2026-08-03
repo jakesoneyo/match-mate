@@ -6,3 +6,4 @@ export * from "./split";
 export * from "./bracket";
 export * from "./mom";
 export * from "./feedback";
+export * from "./chat";

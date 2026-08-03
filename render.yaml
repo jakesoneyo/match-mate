@@ -25,3 +25,20 @@ services:
         value: "3000"
       - key: TZ
         value: Asia/Seoul
+      # F6 — 값 없으면 해당 프로바이더 전략만 비활성화(실제 배포 전 각 콘솔에서 발급해 채운다)
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: KAKAO_CLIENT_ID
+        sync: false
+      - key: KAKAO_CLIENT_SECRET
+        sync: false
+      - key: NAVER_CLIENT_ID
+        sync: false
+      - key: NAVER_CLIENT_SECRET
+        sync: false
+      - key: API_BASE_URL
+        sync: false
+      - key: WEB_APP_URL
+        sync: false

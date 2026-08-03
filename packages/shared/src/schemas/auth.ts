@@ -26,3 +26,32 @@ export const loginSchema = z.object({
 
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
+
+/**
+ * `GET /auth/oauth/:provider` 쿼리(F6-1). intent별로 필요한 필드가 갈린다 —
+ * join은 inviteCode, create는 teamName, login은 둘 다 필요 없다(이미 연동된 재로그인).
+ */
+export const oauthInitiateQuerySchema = z
+  .object({
+    intent: z.enum(["join", "create", "login"]),
+    inviteCode: z.string().length(8).optional(),
+    teamName: z.string().min(2).max(40).optional(),
+  })
+  .superRefine((v, ctx) => {
+    if (v.intent === "join" && !v.inviteCode) {
+      ctx.addIssue({
+        code: "custom",
+        message: "초대코드가 필요합니다.",
+        path: ["inviteCode"],
+      });
+    }
+    if (v.intent === "create" && !v.teamName) {
+      ctx.addIssue({
+        code: "custom",
+        message: "팀 이름이 필요합니다.",
+        path: ["teamName"],
+      });
+    }
+  });
+
+export type OAuthInitiateQuery = z.infer<typeof oauthInitiateQuerySchema>;
