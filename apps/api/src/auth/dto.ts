@@ -3,12 +3,7 @@
  * 스키마 자체는 여기서 다시 정의하지 않는다(프론트·서버 공유가 이 파일의 존재 이유).
  */
 import { createZodDto } from 'nestjs-zod';
-import {
-  loginSchema,
-  refreshRequestSchema,
-  registerSchema,
-} from '@match-mate/shared';
+import { loginSchema, registerSchema } from '@match-mate/shared';
 
 export class RegisterDto extends createZodDto(registerSchema) {}
 export class LoginDto extends createZodDto(loginSchema) {}
-export class RefreshBodyDto extends createZodDto(refreshRequestSchema) {}

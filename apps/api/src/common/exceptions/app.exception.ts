@@ -4,18 +4,12 @@
  */
 import { HttpException } from '@nestjs/common';
 
-export interface AppExceptionDetail {
-  path: string;
-  message: string;
-}
-
 export class AppException extends HttpException {
   constructor(
     status: number,
     public readonly code: string,
     message: string,
-    details?: AppExceptionDetail[],
   ) {
-    super({ code, message, details }, status);
+    super({ code, message }, status);
   }
 }

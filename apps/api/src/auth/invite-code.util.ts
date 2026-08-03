@@ -3,9 +3,9 @@ import { randomInt } from 'node:crypto';
 
 const ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
-export function generateInviteCode(length = 8): string {
+export function generateInviteCode(): string {
   let code = '';
-  for (let i = 0; i < length; i++) {
+  for (let i = 0; i < 8; i++) {
     code += ALPHABET[randomInt(ALPHABET.length)];
   }
   return code;

@@ -12,7 +12,6 @@ import {
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
-  type OnGatewayConnection,
 } from '@nestjs/websockets';
 import type { Server, Socket } from 'socket.io';
 import {
@@ -50,7 +49,7 @@ function corsWhitelist(): string[] {
 @WebSocketGateway({
   cors: { origin: corsWhitelist(), credentials: true },
 })
-export class MatchGateway implements OnGatewayConnection {
+export class MatchGateway {
   private readonly logger = new Logger(MatchGateway.name);
 
   @WebSocketServer()
@@ -86,12 +85,6 @@ export class MatchGateway implements OnGatewayConnection {
         next(new Error('UNAUTHORIZED'));
       }
     });
-  }
-
-  handleConnection(@ConnectedSocket() socket: Socket): void {
-    const data = socket.data as SocketData;
-    // 팀 공지성 이벤트를 위한 자동 룸(현재 미사용 · Phase 2 확장 자리, ARCHITECTURE 5-2)
-    void socket.join(`team:${data.teamId}`);
   }
 
   @SubscribeMessage(SOCKET_EVENTS.MATCH_JOIN)

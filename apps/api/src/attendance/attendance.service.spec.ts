@@ -312,18 +312,6 @@ describe('AttendanceService — 지각 판정 경계값(F1-6)', () => {
       ),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
-
-  it('GEOFENCE 소스는 Phase 2 자리 — 400 NOT_IMPLEMENTED', async () => {
-    const { service } = build(5, new Date());
-    await expect(
-      service.checkin(
-        'team-1',
-        'match-1',
-        { userId: 'u1', role: 'MEMBER' },
-        { source: 'GEOFENCE', lat: 37.5, lng: 127 },
-      ),
-    ).rejects.toMatchObject({ code: 'NOT_IMPLEMENTED' });
-  });
 });
 
 describe('AttendanceService — 게스트 행 동기화(DATA-MODEL 3장)', () => {

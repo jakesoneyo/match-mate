@@ -24,8 +24,7 @@ import {
   REFRESH_COOKIE_NAME,
   setRefreshCookie,
 } from './cookie.util';
-import { parseClientType } from './client-type.util';
-import { LoginDto, RefreshBodyDto, RegisterDto } from './dto';
+import { LoginDto, RegisterDto } from './dto';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -36,13 +35,10 @@ export class AuthController {
   @HttpCode(201)
   async register(
     @Body() dto: RegisterDto,
-    @Headers('x-client-type') clientTypeHeader: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const clientType = parseClientType(clientTypeHeader, { required: false });
-    const { payload, issued } = await this.auth.register(dto, clientType);
-    if (clientType === 'web')
-      setRefreshCookie(res, issued.raw, issued.expiresAt);
+    const { payload, issued } = await this.auth.register(dto);
+    setRefreshCookie(res, issued.raw, issued.expiresAt);
     return payload;
   }
 
@@ -50,64 +46,49 @@ export class AuthController {
   @HttpCode(200)
   async login(
     @Body() dto: LoginDto,
-    @Headers('x-client-type') clientTypeHeader: string | undefined,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const clientType = parseClientType(clientTypeHeader, { required: false });
-    const { payload, issued } = await this.auth.login(dto, clientType);
-    if (clientType === 'web')
-      setRefreshCookie(res, issued.raw, issued.expiresAt);
+    const { payload, issued } = await this.auth.login(dto);
+    setRefreshCookie(res, issued.raw, issued.expiresAt);
     return payload;
   }
 
   @Post('refresh')
   @HttpCode(200)
   async refresh(
-    @Body() body: RefreshBodyDto,
     @Headers('x-client-type') clientTypeHeader: string | undefined,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    // X-Client-Type 헤더는 여기서만 엄격히 강제한다 — 없으면 400(S-2, API.md 3장)
-    const clientType = parseClientType(clientTypeHeader, { required: true });
-    const presented =
-      clientType === 'web'
-        ? (req.cookies as Record<string, string> | undefined)?.[
-            REFRESH_COOKIE_NAME
-          ]
-        : body.refreshToken;
+    // X-Client-Type: web 헤더를 여기서만 엄격히 강제한다 — 커스텀 헤더가 preflight를
+    // 강제해 CORS 화이트리스트 밖의 CSRF 트리거를 막는다(S-2, API.md 3장)
+    if (clientTypeHeader !== 'web') {
+      throw new AppException(
+        400,
+        'MISSING_CLIENT_TYPE',
+        'X-Client-Type 헤더(web)가 필요합니다.',
+      );
+    }
+    const presented = (req.cookies as Record<string, string> | undefined)?.[
+      REFRESH_COOKIE_NAME
+    ];
 
     if (!presented) {
       throw new AppException(401, 'UNAUTHORIZED', 'refresh 토큰이 없습니다.');
     }
 
-    const result = await this.auth.refresh(presented, clientType);
-    if (clientType === 'web') {
-      setRefreshCookie(res, result.rawToken, result.expiresAt);
-      return { accessToken: result.accessToken };
-    }
-    return {
-      accessToken: result.accessToken,
-      refreshToken: result.refreshToken,
-    };
+    const result = await this.auth.refresh(presented);
+    setRefreshCookie(res, result.rawToken, result.expiresAt);
+    return { accessToken: result.accessToken };
   }
 
   @Post('logout')
   @HttpCode(200)
   @UseGuards(JwtAuthGuard)
-  async logout(
-    @Headers('x-client-type') clientTypeHeader: string | undefined,
-    @Body() body: RefreshBodyDto,
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    const clientType = parseClientType(clientTypeHeader, { required: false });
-    const presented =
-      clientType === 'web'
-        ? (req.cookies as Record<string, string> | undefined)?.[
-            REFRESH_COOKIE_NAME
-          ]
-        : body.refreshToken;
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const presented = (req.cookies as Record<string, string> | undefined)?.[
+      REFRESH_COOKIE_NAME
+    ];
     const result = await this.auth.logout(presented);
     clearRefreshCookie(res);
     return result;

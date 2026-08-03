@@ -12,14 +12,10 @@ export const guestUpdateSchema = z.object({
   position: z.enum(["PIVO", "ALA", "FIXO", "GOLEIRO"]).optional(),
 });
 
-/**
- * F1-5: 출석 체크 3소스(SELF/ADMIN/GEOFENCE)가 이 discriminatedUnion 하나로 수렴한다.
- * GEOFENCE는 Phase 2 자리 — 스키마는 지금 만들어 두되 서버는 현재 400을 반환한다.
- */
+/** F1-5: 출석 체크 2소스(SELF/ADMIN)가 이 discriminatedUnion 하나로 수렴한다. */
 export const checkinSchema = z.discriminatedUnion("source", [
   z.object({ source: z.literal("SELF") }),
   z.object({ source: z.literal("ADMIN"), userId: z.string().uuid() }),
-  z.object({ source: z.literal("GEOFENCE"), lat: z.number(), lng: z.number() }),
 ]);
 
 export type VoteInput = z.infer<typeof voteSchema>;

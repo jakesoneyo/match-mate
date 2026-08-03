@@ -11,7 +11,6 @@ interface FakeRow {
   tokenHash: string;
   familyId: string;
   replacedById: string | null;
-  clientType: string;
   expiresAt: Date;
   revokedAt: Date | null;
 }
@@ -132,26 +131,26 @@ describe('RefreshTokenService', () => {
 
   it('issueFamily는 새 토큰 행을 하나 만든다', async () => {
     const { service, prisma } = build();
-    const issued = await service.issueFamily('user-1', 'web');
+    const issued = await service.issueFamily('user-1');
     expect(issued.raw).toBeTruthy();
     expect(prisma.rows.size).toBe(1);
   });
 
   it('rotate는 기존 토큰을 revoke하고 같은 familyId로 새 토큰을 발급한다', async () => {
     const { service } = build();
-    const issued = await service.issueFamily('user-1', 'web');
+    const issued = await service.issueFamily('user-1');
 
-    const rotated = await service.rotate(issued.raw, 'web');
+    const rotated = await service.rotate(issued.raw);
     expect(rotated.familyId).toBe(issued.familyId);
     expect(rotated.raw).not.toBe(issued.raw);
   });
 
   it('회전된(=revoke된) 토큰을 다시 제시하면 재사용 탐지 → 패밀리 전체가 폐기되고 401을 던진다(SC-14)', async () => {
     const { service, prisma } = build();
-    const issued = await service.issueFamily('user-1', 'web');
-    await service.rotate(issued.raw, 'web'); // 정상 회전 — issued.raw는 이제 revoked
+    const issued = await service.issueFamily('user-1');
+    await service.rotate(issued.raw); // 정상 회전 — issued.raw는 이제 revoked
 
-    await expect(service.rotate(issued.raw, 'web')).rejects.toMatchObject({
+    await expect(service.rotate(issued.raw)).rejects.toMatchObject({
       code: 'TOKEN_REUSE_DETECTED',
     });
 
@@ -164,18 +163,18 @@ describe('RefreshTokenService', () => {
 
   it('만료된 토큰은 재사용 탐지가 아니라 그냥 401(UNAUTHORIZED)', async () => {
     const { service, prisma } = build();
-    const issued = await service.issueFamily('user-1', 'web');
+    const issued = await service.issueFamily('user-1');
     const row = [...prisma.rows.values()][0];
     row.expiresAt = new Date(Date.now() - 1000);
 
-    await expect(service.rotate(issued.raw, 'web')).rejects.toMatchObject({
+    await expect(service.rotate(issued.raw)).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     });
   });
 
   it('모르는 토큰은 401', async () => {
     const { service } = build();
-    await expect(service.rotate('never-issued', 'web')).rejects.toMatchObject({
+    await expect(service.rotate('never-issued')).rejects.toMatchObject({
       code: 'UNAUTHORIZED',
     });
   });

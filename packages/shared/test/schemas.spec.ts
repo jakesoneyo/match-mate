@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import {
   checkinSchema,
+  createAppFeedbackSchema,
   createFeedbackSchema,
   loginSchema,
   registerSchema,
@@ -76,7 +77,7 @@ describe("registerSchema — admin 예외가 절대 존재하지 않는다", () 
   });
 });
 
-describe("checkinSchema — discriminatedUnion(SELF/ADMIN/GEOFENCE)", () => {
+describe("checkinSchema — discriminatedUnion(SELF/ADMIN)", () => {
   it("SELF는 추가 필드 없이 통과한다", () => {
     expect(checkinSchema.safeParse({ source: "SELF" }).success).toBe(true);
   });
@@ -89,14 +90,6 @@ describe("checkinSchema — discriminatedUnion(SELF/ADMIN/GEOFENCE)", () => {
         userId: "11111111-1111-1111-1111-111111111111",
       }).success,
     ).toBe(true);
-  });
-
-  it("GEOFENCE는 lat/lng이 필요하다(Phase 2 자리)", () => {
-    expect(
-      checkinSchema.safeParse({ source: "GEOFENCE", lat: 37.5, lng: 127.0 })
-        .success,
-    ).toBe(true);
-    expect(checkinSchema.safeParse({ source: "GEOFENCE" }).success).toBe(false);
   });
 
   it("알 수 없는 source는 거부된다", () => {
@@ -155,6 +148,20 @@ describe("createFeedbackSchema", () => {
     expect(
       createFeedbackSchema.safeParse({ title: "제목", content: "내용" })
         .success,
+    ).toBe(true);
+  });
+});
+
+describe("createAppFeedbackSchema — F5-4 앱 자체 피드백(개발자 전용, 쓰기 전용)", () => {
+  it("content 1~2000자만 허용한다", () => {
+    expect(createAppFeedbackSchema.safeParse({ content: "" }).success).toBe(
+      false,
+    );
+    expect(
+      createAppFeedbackSchema.safeParse({ content: "a".repeat(2001) }).success,
+    ).toBe(false);
+    expect(
+      createAppFeedbackSchema.safeParse({ content: "좋아요" }).success,
     ).toBe(true);
   });
 });

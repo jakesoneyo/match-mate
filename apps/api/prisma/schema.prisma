@@ -39,7 +39,6 @@ enum VoteStatus {
 enum CheckinSource {
   SELF
   ADMIN
-  GEOFENCE // Phase 2 자리
 }
 
 enum MatchStatus {
@@ -155,7 +154,6 @@ model RefreshToken {
   /// 같은 로그인에서 파생된 토큰 계보. 재사용 탐지 시 이 단위로 전부 폐기한다
   familyId     String    @db.Uuid
   replacedById String?   @db.Uuid
-  clientType   String    @default("web") @db.VarChar(10) // web | mobile (Phase 2)
   expiresAt    DateTime  @db.Timestamptz(3)
   revokedAt    DateTime? @db.Timestamptz(3)
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
@@ -177,10 +175,6 @@ model Match {
 
   venueName    String? @db.VarChar(60)
   venueAddress String? @db.VarChar(160)
-  /// ▼ Phase 2(지오펜싱) 대비 컬럼. Phase 1 로직은 읽지 않는다 — 나중에 마이그레이션을 다시 하지 않기 위해 지금 만든다
-  venueLat     Decimal? @db.Decimal(10, 7)
-  venueLng     Decimal? @db.Decimal(10, 7)
-  venueRadiusM Int?
 
   /// 팀 분할 결과 버전 — 소켓 이벤트에 실어 늦게 도착한 이벤트를 클라이언트가 버릴 수 있게 한다
   teamsVersion Int     @default(0)

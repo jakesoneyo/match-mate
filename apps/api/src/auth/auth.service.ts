@@ -25,8 +25,6 @@ const DEFAULT_JERSEYS = [
   { squad: 'C' as const, label: '형광', colorHex: '#A3E635' },
 ];
 
-export type ClientType = 'web' | 'mobile';
-
 export interface UserBrief {
   id: string;
   email: string;
@@ -44,7 +42,6 @@ export interface TeamBrief {
 
 export interface AuthPayload {
   accessToken: string;
-  refreshToken?: string;
   user: UserBrief;
   team: TeamBrief;
 }
@@ -93,20 +90,18 @@ export class AuthService {
       unknown
     >,
     team: { id: string; name: string; isDemo: boolean },
-    clientType: ClientType,
   ): Promise<{ payload: AuthPayload; issued: IssuedRefreshToken }> {
     const accessToken = this.signAccessToken({
       sub: user.id,
       teamId: user.teamId,
       role: user.role as JwtPayload['role'],
     });
-    const issued = await this.refreshTokens.issueFamily(user.id, clientType);
+    const issued = await this.refreshTokens.issueFamily(user.id);
 
     const payload: AuthPayload = {
       accessToken,
       user: this.toUserBrief(user as unknown as UserBrief),
       team: this.toTeamBrief(team),
-      ...(clientType === 'mobile' ? { refreshToken: issued.raw } : {}),
     };
     return { payload, issued };
   }
@@ -117,7 +112,6 @@ export class AuthService {
    */
   async register(
     input: RegisterInput,
-    clientType: ClientType,
   ): Promise<{ payload: AuthPayload; issued: IssuedRefreshToken }> {
     const passwordHash = await bcrypt.hash(input.password, BCRYPT_COST);
 
@@ -167,7 +161,7 @@ export class AuthService {
         return { user: createdUser, team: createdTeam };
       });
 
-      return await this.buildAuthPayload(user, team, clientType);
+      return await this.buildAuthPayload(user, team);
     } catch (e) {
       if (
         e instanceof Prisma.PrismaClientKnownRequestError &&
@@ -189,7 +183,6 @@ export class AuthService {
    */
   async login(
     input: LoginInput,
-    clientType: ClientType,
   ): Promise<{ payload: AuthPayload; issued: IssuedRefreshToken }> {
     const user = await this.prisma.user.findUnique({
       where: { email: input.email },
@@ -209,23 +202,19 @@ export class AuthService {
     const team = await this.prisma.team.findUniqueOrThrow({
       where: { id: user.teamId },
     });
-    return await this.buildAuthPayload(user, team, clientType);
+    return await this.buildAuthPayload(user, team);
   }
 
   /**
-   * @returns 새 access token(+모바일이면 refreshToken 바디) + 컨트롤러가 쿠키를 갱신할 때 쓸 원문/만료시각.
+   * @returns 새 access token + 컨트롤러가 쿠키를 갱신할 때 쓸 원문/만료시각.
    * 재사용 탐지 시 AppException(401, 'TOKEN_REUSE_DETECTED')를 던진다(SC-14).
    */
-  async refresh(
-    presentedRaw: string,
-    clientType: ClientType,
-  ): Promise<{
+  async refresh(presentedRaw: string): Promise<{
     accessToken: string;
-    refreshToken?: string;
     rawToken: string;
     expiresAt: Date;
   }> {
-    const rotated = await this.refreshTokens.rotate(presentedRaw, clientType);
+    const rotated = await this.refreshTokens.rotate(presentedRaw);
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: rotated.userId },
     });
@@ -238,7 +227,6 @@ export class AuthService {
       accessToken,
       rawToken: rotated.raw,
       expiresAt: rotated.expiresAt,
-      ...(clientType === 'mobile' ? { refreshToken: rotated.raw } : {}),
     };
   }
 

@@ -38,10 +38,7 @@ export class RefreshTokenService {
   }
 
   /** 로그인/회원가입 시 새 토큰 계보(family)를 하나 시작한다. */
-  async issueFamily(
-    userId: string,
-    clientType: 'web' | 'mobile',
-  ): Promise<IssuedRefreshToken> {
+  async issueFamily(userId: string): Promise<IssuedRefreshToken> {
     const raw = randomBytes(32).toString('base64url');
     const familyId = randomUUID();
     const expiresAt = new Date(Date.now() + this.ttlMs());
@@ -51,7 +48,6 @@ export class RefreshTokenService {
         userId,
         tokenHash: hashToken(raw),
         familyId,
-        clientType,
         expiresAt,
       },
     });
@@ -64,10 +60,7 @@ export class RefreshTokenService {
    *
    * @throws AppException 401 — 토큰 없음/만료. `code: 'TOKEN_REUSE_DETECTED'`면 재사용 탐지.
    */
-  async rotate(
-    presentedRaw: string,
-    clientType: 'web' | 'mobile',
-  ): Promise<RotatedRefreshToken> {
+  async rotate(presentedRaw: string): Promise<RotatedRefreshToken> {
     const tokenHash = hashToken(presentedRaw);
     const row = await this.prisma.refreshToken.findUnique({
       where: { tokenHash },
@@ -104,7 +97,6 @@ export class RefreshTokenService {
           userId: row.userId,
           tokenHash: hashToken(raw),
           familyId: row.familyId,
-          clientType,
           expiresAt,
         },
       });

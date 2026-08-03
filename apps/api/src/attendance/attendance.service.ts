@@ -206,24 +206,13 @@ export class AttendanceService {
     return { ok: true };
   }
 
-  /**
-   * 3소스(SELF/ADMIN/GEOFENCE)가 이 메서드 하나로 수렴한다(F1-5). GEOFENCE는 Phase 2 자리라
-   * 지금은 400 NOT_IMPLEMENTED를 반환한다.
-   */
+  /** 2소스(SELF/ADMIN)가 이 메서드 하나로 수렴한다(F1-5). */
   async checkin(
     teamId: string,
     matchId: string,
     actor: { userId: string; role: string },
     input: CheckinInput,
   ) {
-    if (input.source === 'GEOFENCE') {
-      throw new AppException(
-        400,
-        'NOT_IMPLEMENTED',
-        '위치 기반 자동 출석은 Phase 2 예정 기능입니다.',
-      );
-    }
-
     const match = await this.findOwnedMatch(teamId, matchId);
 
     let targetUserId: string;

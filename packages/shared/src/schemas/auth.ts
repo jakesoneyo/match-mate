@@ -24,11 +24,5 @@ export const loginSchema = z.object({
   password: z.string().min(1),
 });
 
-/** 모바일(Phase 2) 클라이언트가 바디로 refresh 토큰을 보낼 때만 쓰인다 */
-export const refreshRequestSchema = z.object({
-  refreshToken: z.string().optional(),
-});
-
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
-export type RefreshRequestInput = z.infer<typeof refreshRequestSchema>;
