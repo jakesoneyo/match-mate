@@ -4,7 +4,7 @@
 포트폴리오 관점에서는 **밸런스 팀 자동 분할**과 **3팀 로테이션 대진 생성**, 두 개의 순수 알고리즘이 이 프로젝트의 본체다.
 
 - **데모 로그인**: 로그인 화면의 "회원가입 없이 둘러보기" 버튼 → `admin`/`admin` 원클릭 (bcrypt 정상 비교를 통과하는 진짜 계정, 우회 엔드포인트 없음)
-- **라이브**: 프론트 Vercel — `TODO(배포 후 채움)` / 백엔드 Render(Docker) — `TODO(배포 후 채움)`
+- **라이브**: 프론트 [match-mate-wine.vercel.app](https://match-mate-wine.vercel.app) / 백엔드 [match-mate-api-as81.onrender.com](https://match-mate-api-as81.onrender.com)(Render 무료 티어라 비활성 시 스핀다운 — 첫 요청은 콜드스타트로 최대 50초 걸릴 수 있음)
 
 ---
 
