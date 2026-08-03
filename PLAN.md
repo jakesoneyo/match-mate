@@ -247,7 +247,7 @@
 
 1. `attendance.service.spec.ts` — 지각 판정 경계값(유예 정확히 5분), 게스트 행 동기화(증가·감소·`GOING` 해제 시 전량 삭제)
 2. `mom.service.spec.ts` — 자격 검사 3종, 해시에 `matchId`가 섞이는지(같은 유저·다른 매치 → 다른 해시)
-3. `bracket.service.spec.ts` — 정정 시 미진행 행 재생성 범위 + **이미 스코어 있는 행의 조합이 어긋나면 삭제 대신 `needsReview=true`가 세팅되는지**(F3-6)
+3. `bracket.service.spec.ts` — 정정 시 미진행 행 재생성 범위 + **이미 스코어 있는 행의 조합이 어긋나면 삭제 대신 `needsReview=true`가 세팅되는지**(F3-6) + **매치가 FINISHED/CANCELED면 새 프런티어를 생성하지 않는지**
 
 **통합 테스트 (Testcontainers Postgres)** — L 티어 필수. **진짜 DB가 아니면 의미 없는 것들만** 여기 둔다
 

@@ -217,19 +217,23 @@ export class BracketService {
           existingRow.homeScore == null ||
           existingRow.awayScore == null
         ) {
-          // 아직 스코어가 없던 행(또는 없던 자리) — 삭제 후 새 프로젝션으로 교체하고 종료.
-          // 이 자리가 항상 "다음 미진행 경기" 프런티어라 더 뒤에 남은 행은 없다.
+          // 아직 스코어가 없던 행(또는 없던 자리) — 삭제하고, 매치가 아직 진행 중(SCHEDULED/LIVE)
+          // 일 때만 새 프런티어로 교체한다. 관리자가 이미 FINISHED/CANCELED로 닫은 매치라면
+          // 과거 스코어를 정정하더라도 새로운 "다음 경기"를 지어내지 않는다 — 로테이션은
+          // 그날 매치가 열려 있는 동안만 이어진다.
           if (existingRow) {
             await tx.bracketGame.delete({ where: { id: existingRow.id } });
           }
-          await tx.bracketGame.create({
-            data: {
-              matchId,
-              gameNo: cursor,
-              squadHome: projected.home,
-              squadAway: projected.away,
-            },
-          });
+          if (match.status === 'SCHEDULED' || match.status === 'LIVE') {
+            await tx.bracketGame.create({
+              data: {
+                matchId,
+                gameNo: cursor,
+                squadHome: projected.home,
+                squadAway: projected.away,
+              },
+            });
+          }
           break;
         }
 

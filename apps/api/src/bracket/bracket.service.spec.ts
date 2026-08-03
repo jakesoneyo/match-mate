@@ -52,9 +52,14 @@ function row(
  * 실제 트랜잭션 격리는 필요 없다 — `bracketGame` 배열 하나를 tx/prisma가 공유하는
  * 최소 인메모리 스텁으로, 정정 알고리즘이 만드는 최종 행 상태만 검증한다.
  */
-function buildPrismaMock(initialRows: FakeRow[]) {
+function buildPrismaMock(initialRows: FakeRow[], matchStatus = 'LIVE') {
   const rows: FakeRow[] = [...initialRows];
-  const match = { id: 'm1', teamId: 't1', squadCount: 3, status: 'LIVE' };
+  const match = {
+    id: 'm1',
+    teamId: 't1',
+    squadCount: 3,
+    status: matchStatus,
+  };
 
   const bracketGameApi = {
     findFirst: jest.fn(
@@ -135,14 +140,17 @@ describe('BracketService.submitResult — F3-6 정정 재계산', () => {
     GATEWAY_STUB.emitBracketUpdated.mockClear();
   });
 
-  function buildScenario() {
+  function buildScenario(matchStatus = 'LIVE') {
     // 원래 결과: G1 A승(3-2) · G2 B승(2-1) · G3 무승부(2-2) → 순위 A>B>C → G4(미진행) = A vs B
-    return buildPrismaMock([
-      row(1, 'A', 'B', 3, 2, 'A'),
-      row(2, 'B', 'C', 2, 1, 'B'),
-      row(3, 'A', 'C', 2, 2, 'DRAW'),
-      row(4, 'A', 'B'),
-    ]);
+    return buildPrismaMock(
+      [
+        row(1, 'A', 'B', 3, 2, 'A'),
+        row(2, 'B', 'C', 2, 1, 'B'),
+        row(3, 'A', 'C', 2, 2, 'DRAW'),
+        row(4, 'A', 'B'),
+      ],
+      matchStatus,
+    );
   }
 
   it('아직 스코어가 없던 프런티어(G4)는 삭제 후 새 프로젝션으로 교체된다', async () => {
@@ -232,6 +240,29 @@ describe('BracketService.submitResult — F3-6 정정 재계산', () => {
     const payload = firstEmittedPayload(GATEWAY_STUB.emitBracketUpdated);
     const g2Payload = payload.games.find((g) => g.gameNo === 2);
     expect(g2Payload).toMatchObject({ needsReview: true });
+  });
+
+  it('매치가 FINISHED면 프런티어(G4)를 삭제만 하고 새 경기를 생성하지 않는다', async () => {
+    const prisma = buildScenario('FINISHED');
+    const service = new BracketService(prisma as never, GATEWAY_STUB as never);
+
+    await service.submitResult('t1', 'm1', 1, { homeScore: 1, awayScore: 3 });
+
+    expect(prisma.rows.find((r) => r.gameNo === 4)).toBeUndefined();
+    expect(prisma.bracketGame.delete).toHaveBeenCalledWith({
+      where: { id: 'g4' },
+    });
+    expect(prisma.bracketGame.create).not.toHaveBeenCalled();
+  });
+
+  it('매치가 CANCELED면 프런티어를 새로 생성하지 않는다', async () => {
+    const prisma = buildScenario('CANCELED');
+    const service = new BracketService(prisma as never, GATEWAY_STUB as never);
+
+    await service.submitResult('t1', 'm1', 1, { homeScore: 1, awayScore: 3 });
+
+    expect(prisma.rows.find((r) => r.gameNo === 4)).toBeUndefined();
+    expect(prisma.bracketGame.create).not.toHaveBeenCalled();
   });
 
   it('다른 팀 매치 id면 404 — 팀 격리', async () => {
