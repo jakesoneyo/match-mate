@@ -15,6 +15,7 @@ import { MomModule } from './mom/mom.module';
 import { RankingsModule } from './rankings/rankings.module';
 import { FeedbackModule } from './feedback/feedback.module';
 import { AppFeedbackModule } from './app-feedback/app-feedback.module';
+import { ChatModule } from './chat/chat.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { AppFeedbackModule } from './app-feedback/app-feedback.module';
     RankingsModule,
     FeedbackModule,
     AppFeedbackModule,
+    ChatModule,
   ],
 })
 export class AppModule {}

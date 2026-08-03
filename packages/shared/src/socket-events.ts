@@ -22,6 +22,8 @@ export const SOCKET_EVENTS = {
   BRACKET_UPDATED: "bracket:updated",
   MOM_PROGRESS: "mom:progress",
   MOM_REVEALED: "mom:revealed",
+  // team:{teamId} 룸 브로드캐스트(F7, 매치 룸과 별개)
+  CHAT_MESSAGE: "chat:message",
 } as const;
 
 // ─────────────────────── 클라이언트 → 서버 ───────────────────────
@@ -153,4 +155,12 @@ export interface MomRevealedPayload {
     user: { id: string; name: string };
     voteCount: number;
   }> | null;
+}
+
+/** F7 팀 채팅 — `team:{teamId}` 룸으로 저장 커밋 후에만 브로드캐스트된다(pingboard 원칙) */
+export interface ChatMessagePayload {
+  id: string;
+  author: { id: string; name: string };
+  content: string;
+  createdAt: string;
 }

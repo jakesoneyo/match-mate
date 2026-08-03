@@ -74,3 +74,34 @@ describe('MatchGateway.handleJoin — 매치 룸 인가(SC-16)', () => {
     expect(prisma.match.findFirst).not.toHaveBeenCalled();
   });
 });
+
+describe('MatchGateway.handleConnection — F7 team:{teamId} 자동 join', () => {
+  function build() {
+    const prisma = { match: { findFirst: jest.fn() } };
+    const gateway = new MatchGateway({} as JwtService, prisma as never);
+    return { gateway };
+  }
+
+  it('인증 성공한 소켓(socket.data 있음)은 team 룸에 자동으로 들어간다', () => {
+    const { gateway } = build();
+    const socket = buildFakeSocket({
+      userId: 'u1',
+      teamId: 'team-1',
+      role: 'MEMBER',
+    });
+
+    gateway.handleConnection(socket);
+
+    expect(socket.join).toHaveBeenCalledWith('team:team-1');
+  });
+
+  it('인증 미들웨어를 통과 못 한 소켓(socket.data 없음)은 아무 룸에도 넣지 않는다', () => {
+    const { gateway } = build();
+    const join = jest.fn();
+    const socket = { data: undefined, join } as unknown as Socket;
+
+    gateway.handleConnection(socket);
+
+    expect(join).not.toHaveBeenCalled();
+  });
+});

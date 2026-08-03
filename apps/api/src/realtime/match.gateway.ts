@@ -2,6 +2,9 @@
  * ⭐ 매치 룸 소켓 게이트웨이(ARCHITECTURE 5장). 인증은 연결 시 1회(미들웨어),
  * 인가는 `match:join`마다 DB로 팀 소속을 확인한다(SC-16). 쓰기는 전부 REST — 여기는
  * 룸 입/퇴장(2개)과 emit 헬퍼만 가진다.
+ *
+ * F7(팀 채팅)부터 `team:{teamId}` 룸도 쓴다 — JWT에 이미 teamId가 있어 인증 성공 시
+ * 즉시 자동 join한다(매치 룸과 달리 명시적 join 이벤트가 필요 없다, API.md 13-1).
  */
 import 'dotenv/config';
 import { Logger } from '@nestjs/common';
@@ -9,6 +12,7 @@ import { JwtService } from '@nestjs/jwt';
 import {
   ConnectedSocket,
   MessageBody,
+  OnGatewayConnection,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
@@ -18,6 +22,7 @@ import {
   SOCKET_EVENTS,
   type AttendanceUpdatedPayload,
   type BracketUpdatedPayload,
+  type ChatMessagePayload,
   type CheckinUpdatedPayload,
   type MatchJoinAck,
   type MomProgressPayload,
@@ -49,7 +54,7 @@ function corsWhitelist(): string[] {
 @WebSocketGateway({
   cors: { origin: corsWhitelist(), credentials: true },
 })
-export class MatchGateway {
+export class MatchGateway implements OnGatewayConnection {
   private readonly logger = new Logger(MatchGateway.name);
 
   @WebSocketServer()
@@ -59,6 +64,13 @@ export class MatchGateway {
     private readonly jwt: JwtService,
     private readonly prisma: PrismaService,
   ) {}
+
+  /** 인증 미들웨어(afterInit) 통과 후 호출된다 — socket.data가 이미 채워져 있다 */
+  handleConnection(socket: Socket): void {
+    const data = socket.data as SocketData | undefined;
+    if (!data) return; // 인증 실패 소켓 — team 룸에 넣지 않는다
+    void socket.join(`team:${data.teamId}`);
+  }
 
   afterInit(server: Server): void {
     // ⭐ 연결 시 JWT 인증. 실패해도 handleConnection에서 disconnect()하지 않는다 —
@@ -149,6 +161,17 @@ export class MatchGateway {
 
   emitMomRevealed(payload: MomRevealedPayload): void {
     this.safeEmit(payload.matchId, SOCKET_EVENTS.MOM_REVEALED, payload);
+  }
+
+  /** F7 — `team:{teamId}` 룸(매치 룸과 별개)으로 채팅 저장 커밋 후에만 emit한다 */
+  emitChatMessage(teamId: string, payload: ChatMessagePayload): void {
+    try {
+      this.server
+        .to(`team:${teamId}`)
+        .emit(SOCKET_EVENTS.CHAT_MESSAGE, payload);
+    } catch (err) {
+      this.logger.warn(`emit 실패(chat:message): ${(err as Error).message}`);
+    }
   }
 
   private safeEmit(matchId: string, event: string, payload: unknown): void {
