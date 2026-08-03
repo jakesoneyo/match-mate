@@ -7,15 +7,10 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Link } from "react-router";
 import { CrestSvg } from "../components/CrestSvg";
+import { MatchRow } from "../components/MatchRow";
 import { useMe } from "../hooks/useAuth";
 import { useMatchList } from "../hooks/useMatches";
-import {
-  formatKickoff,
-  MATCH_STATUS_LABEL,
-  VOTE_STATUS_LABEL,
-} from "../lib/format";
 import { useAuthStore } from "../stores/auth.store";
 
 export function DashboardPage() {
@@ -100,28 +95,7 @@ export function DashboardPage() {
         <ul className="space-y-2">
           {upcoming.map((m) => (
             <li key={m.id}>
-              <Link
-                to={`/matches/${m.id}`}
-                className="flex items-center justify-between rounded-xl border border-[var(--border)] px-4 py-3 transition hover:bg-[var(--surface-2)]"
-              >
-                <div>
-                  <p className="text-sm font-bold">
-                    {formatKickoff(m.kickoffAt)}
-                  </p>
-                  <p className="text-xs text-[var(--text-faint)]">
-                    {m.venueName ?? "장소 미정"} ·{" "}
-                    {MATCH_STATUS_LABEL[m.status]}
-                  </p>
-                </div>
-                <div className="text-right text-xs">
-                  <p className="font-bold text-[var(--text)]">
-                    {m.counts.going + m.counts.guests}명 확정
-                  </p>
-                  <p className="text-[var(--text-faint)]">
-                    내 투표: {m.myVote ? VOTE_STATUS_LABEL[m.myVote] : "미투표"}
-                  </p>
-                </div>
-              </Link>
+              <MatchRow match={m} />
             </li>
           ))}
         </ul>

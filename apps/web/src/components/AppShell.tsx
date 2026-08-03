@@ -12,9 +12,11 @@ import { useLogout } from "../hooks/useAuth";
 
 const NAV_ITEMS = [
   { to: "/", label: "대시보드" },
+  { to: "/matches", label: "매치" },
   { to: "/rankings", label: "랭킹" },
   { to: "/feedback", label: "건의함" },
   { to: "/team", label: "팀 관리" },
+  { to: "/mypage", label: "마이페이지" },
 ];
 
 export function AppShell() {

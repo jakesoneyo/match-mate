@@ -9,6 +9,8 @@ import { DashboardPage } from "./pages/DashboardPage";
 import { FeedbackPage } from "./pages/FeedbackPage";
 import { LoginPage } from "./pages/LoginPage";
 import { MatchDetailPage } from "./pages/MatchDetailPage";
+import { MatchesPage } from "./pages/MatchesPage";
+import { MyPage } from "./pages/MyPage";
 import { RankingsPage } from "./pages/RankingsPage";
 import { RegisterPage } from "./pages/RegisterPage";
 import { TeamSettingsPage } from "./pages/TeamSettingsPage";
@@ -31,10 +33,12 @@ export default function App() {
           <Route element={<ProtectedRoute />}>
             <Route element={<AppShell />}>
               <Route path="/" element={<DashboardPage />} />
+              <Route path="/matches" element={<MatchesPage />} />
               <Route path="/matches/:id" element={<MatchDetailPage />} />
               <Route path="/rankings" element={<RankingsPage />} />
               <Route path="/feedback" element={<FeedbackPage />} />
               <Route path="/team" element={<TeamSettingsPage />} />
+              <Route path="/mypage" element={<MyPage />} />
             </Route>
           </Route>
         </Routes>
