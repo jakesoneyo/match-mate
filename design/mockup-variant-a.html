@@ -1,0 +1,887 @@
+<!--
+  MATCH MATE — 매치 상세 화면 (design mockup, static, self-contained)
+
+  DESIGN READ: Reading this as an internal team-utility screen (not a marketing
+  landing page) for real amateur futsal players checking lineups on their
+  phones minutes before kickoff, with a calm / restrained developer-portfolio
+  language, leaning on native CSS + system Korean-capable sans + very
+  restrained motion. Legibility and scan speed outrank visual flourish.
+
+  THE THREE DIALS (explicit, per brief):
+    DESIGN_VARIANCE = 6   (offset/asymmetric hero, but grid-anchored content —
+                            not symmetric, not chaotic)
+    MOTION_INTENSITY = 5  (fluid CSS transitions + one motivated live-pulse,
+                            no scroll hijacking, no parallax)
+    VISUAL_DENSITY   = 4  (comfortable "daily app" spacing, not art-gallery
+                            empty, not cockpit-packed)
+
+  PLACEHOLDER ASSET: the circular crest below (id="crest-svg") is a placeholder
+  badge (ring + shield + "O·M·S" monogram + arc text) built because the team
+  has no real logo file yet. Swap the <svg id="crest-svg"> block for the real
+  crest artwork when it exists — every other use of the crest in this file
+  references the same inline <svg>, so only one place needs to change.
+
+  Palette discipline: one brand accent (pitch green) for actions/live-state,
+  plus a two-hue functional status pair (amber, rose) used ONLY to encode
+  attendance state (GOING / UNDECIDED / NOT_GOING) and reused, in context, as
+  team-identity tags in the split view. No decorative gradients, no AI-purple.
+-->
+<title>MATCH MATE · 매치 상세 — 한발더FC</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  :root {
+    color-scheme: light dark;
+
+    /* ---- neutrals ---- */
+    --bg: #f6f6f3;
+    --surface: #ffffff;
+    --surface-2: #eeeeea;
+    --surface-3: #e4e4de;
+    --border: rgba(20, 22, 20, 0.10);
+    --border-strong: rgba(20, 22, 20, 0.16);
+    --text: #1b1e1b;
+    --text-muted: #5c625c;
+    --text-faint: #86897f;
+
+    /* ---- brand accent (pitch green) ---- */
+    --accent: #2f7a4f;
+    --accent-strong: #256440;
+    --accent-tint: #e3efe6;
+    --accent-ring: rgba(47, 122, 79, 0.35);
+
+    /* ---- functional status pair (attendance + team tags) ---- */
+    --amber: #a8721f;
+    --amber-tint: #f5ead4;
+    --rose: #a8493f;
+    --rose-tint: #f6e2df;
+
+    /* ---- shape / motion tokens ---- */
+    --radius-card: 16px;
+    --radius-pill: 999px;
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12140f;
+      --surface: #1a1d17;
+      --surface-2: #20241d;
+      --surface-3: #272b23;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #edf0ea;
+      --text-muted: #a8ada2;
+      --text-faint: #757b70;
+
+      --accent: #4f9a71;
+      --accent-strong: #6bb489;
+      --accent-tint: rgba(79, 154, 113, 0.16);
+      --accent-ring: rgba(79, 154, 113, 0.4);
+
+      --amber: #d3a054;
+      --amber-tint: rgba(211, 160, 84, 0.16);
+      --rose: #d18077;
+      --rose-tint: rgba(209, 128, 119, 0.16);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+      "Pretendard Variable", Pretendard, "Segoe UI", Roboto, "Malgun Gothic",
+      sans-serif;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .skip-link {
+    position: absolute;
+    left: 1rem;
+    top: -3rem;
+    background: var(--accent);
+    color: #fff;
+    padding: 0.6rem 1rem;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    transition: top 0.2s var(--ease);
+    z-index: 100;
+  }
+  .skip-link:focus { top: 1rem; }
+
+  img, svg { display: block; max-width: 100%; }
+
+  /* =========================================================
+     TIER 1 — platform strip (MATCH MATE wordmark + team switcher)
+     Slim, always visible, mimics Slack/Discord workspace switching.
+     ========================================================= */
+  .platform-strip {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    height: 52px;
+    padding: 0 1rem;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .platform-wordmark {
+    display: flex;
+    align-items: baseline;
+    gap: 0.35rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .platform-wordmark .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    flex: none;
+  }
+  .platform-wordmark small {
+    font-size: 0.68rem;
+    font-weight: 500;
+    color: var(--text-faint);
+    letter-spacing: 0;
+  }
+
+  .team-switcher {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-pill);
+    padding: 0.35rem 0.7rem 0.35rem 0.4rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--text);
+    cursor: pointer;
+    transition: background-color 0.18s var(--ease), border-color 0.18s var(--ease);
+  }
+  .team-switcher:hover { background: var(--surface-3); }
+  .team-switcher:active { transform: scale(0.98); }
+  .team-switcher:focus-visible {
+    outline: 2px solid var(--accent-ring);
+    outline-offset: 2px;
+  }
+  .team-switcher .mini-crest {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    flex: none;
+  }
+  .team-switcher .chevron {
+    color: var(--text-faint);
+    font-size: 0.7rem;
+  }
+
+  /* =========================================================
+     MAIN CONTAINER
+     ========================================================= */
+  main {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 1.25rem 1rem 4rem;
+  }
+
+  /* =========================================================
+     TIER 2 — match hero (team crest + name + slogan, bigger)
+     ========================================================= */
+  .match-hero {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 1.1rem;
+    align-items: center;
+    padding: 1.4rem 1.1rem;
+    margin-top: 0.75rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+  }
+
+  .crest-wrap { flex: none; }
+  #crest-svg { width: 84px; height: 84px; }
+
+  .hero-copy h1 {
+    margin: 0 0 0.15rem;
+    font-size: 1.5rem;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+  }
+  .hero-copy .slogan {
+    margin: 0 0 0.65rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+  }
+  .hero-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem 0.9rem;
+    font-size: 0.83rem;
+    color: var(--text-muted);
+  }
+  .hero-meta strong { color: var(--text); font-weight: 600; }
+
+  @media (max-width: 480px) {
+    .match-hero { grid-template-columns: 1fr; text-align: center; }
+    .crest-wrap { justify-self: center; }
+    .hero-meta { justify-content: center; }
+  }
+
+  /* =========================================================
+     Section shell
+     ========================================================= */
+  section.panel {
+    margin-top: 1.25rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-card);
+    padding: 1.15rem 1.1rem;
+  }
+  .panel-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.9rem;
+  }
+  .panel-head h2 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 700;
+  }
+  .panel-head .hint {
+    font-size: 0.78rem;
+    color: var(--text-faint);
+  }
+
+  /* =========================================================
+     Attendance voting panel
+     ========================================================= */
+  .live-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--accent-strong);
+    background: var(--accent-tint);
+    padding: 0.3rem 0.65rem;
+    border-radius: var(--radius-pill);
+  }
+  .live-badge .pulse {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 2.4s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .live-badge .pulse { animation: none; }
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.7); }
+  }
+
+  .attendance-counter {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    margin: 0.9rem 0 1.1rem;
+  }
+  .attendance-counter .num {
+    font-size: 2.25rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+  .attendance-counter .label {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+  }
+
+  .vote-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.6rem;
+  }
+  .vote-stat {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 0.65rem 0.5rem;
+    text-align: center;
+  }
+  .vote-stat .n {
+    font-size: 1.3rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .vote-stat .t {
+    margin-top: 0.15rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--text-faint);
+  }
+  .vote-stat.going .n { color: var(--accent-strong); }
+  .vote-stat.undecided .n { color: var(--amber); }
+  .vote-stat.not-going .n { color: var(--rose); }
+
+  @media (max-width: 480px) {
+    .vote-stats { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 1rem;
+  }
+  .chip {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.7rem;
+    font-weight: 700;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+  }
+  .chip.more {
+    background: var(--surface-3);
+    color: var(--text-faint);
+  }
+
+  /* =========================================================
+     Team split (팀 나누기) result
+     ========================================================= */
+  .team-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.75rem;
+  }
+  @media (max-width: 640px) {
+    .team-grid { grid-template-columns: 1fr; }
+  }
+
+  .team-card {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .team-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .team-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.82rem;
+    font-weight: 700;
+  }
+  .team-tag .swatch {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex: none;
+  }
+  .team-card.team-a .swatch { background: var(--accent); }
+  .team-card.team-b .swatch { background: var(--amber); }
+  .team-card.team-c .swatch { background: var(--rose); }
+
+  .team-power {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .roster {
+    list-style: none;
+    margin: 0;
+    padding: 0.3rem 0.4rem;
+  }
+  .roster li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.42rem 0.4rem;
+    border-radius: 8px;
+  }
+  .roster li:hover { background: var(--surface-2); }
+
+  .pos-icon {
+    width: 18px;
+    height: 18px;
+    flex: none;
+    color: var(--text-faint);
+  }
+  .player-name {
+    flex: 1;
+    font-size: 0.86rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .player-pos {
+    font-size: 0.66rem;
+    font-weight: 700;
+    color: var(--text-faint);
+    letter-spacing: 0.02em;
+  }
+  .player-rating {
+    font-size: 0.8rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+  }
+
+  /* =========================================================
+     Bracket / schedule view
+     ========================================================= */
+  .bracket-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+  .bracket-row {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem 0.85rem;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+  }
+  .bracket-row.next {
+    border-color: var(--accent);
+    background: var(--accent-tint);
+  }
+  .bracket-index {
+    font-size: 0.7rem;
+    font-weight: 800;
+    color: var(--text-faint);
+    min-width: 2.2rem;
+  }
+  .bracket-row.next .bracket-index { color: var(--accent-strong); }
+
+  .bracket-match {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-align: center;
+  }
+  .bracket-match .vs {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--text-faint);
+  }
+  .bracket-side {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+  }
+  .bracket-side .swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+  }
+  .side-a .swatch { background: var(--accent); }
+  .side-b .swatch { background: var(--amber); }
+  .side-c .swatch { background: var(--rose); }
+
+  .bracket-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.15rem;
+    font-size: 0.72rem;
+    color: var(--text-faint);
+    white-space: nowrap;
+  }
+  .bracket-status {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.15rem 0.5rem;
+    border-radius: var(--radius-pill);
+    background: var(--surface-2);
+    color: var(--text-muted);
+  }
+  .bracket-row.next .bracket-status {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  @media (max-width: 480px) {
+    .bracket-row { grid-template-columns: auto 1fr; }
+    .bracket-meta { display: none; }
+  }
+
+  .footnote {
+    margin-top: 1.5rem;
+    font-size: 0.75rem;
+    color: var(--text-faint);
+    text-align: center;
+  }
+</style>
+
+<a href="#voting" class="skip-link">본문(출석 투표)으로 건너뛰기</a>
+
+<!--
+  Inline SVG symbol defs: 4 position pictograms (olympic-pictogram style,
+  bold stroke stick figures, monochrome currentColor) referenced via <use>
+  next to each player's name in the team-split roster below.
+-->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <!-- GOLEIRO: arms spread wide, blocking stance -->
+    <symbol id="pos-goleiro" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="4.4" r="2.1" fill="currentColor" stroke="none" />
+        <line x1="12" y1="7" x2="12" y2="15" />
+        <line x1="12" y1="9" x2="4" y2="6.5" />
+        <line x1="12" y1="9" x2="20" y2="6.5" />
+        <line x1="12" y1="15" x2="7.5" y2="21.5" />
+        <line x1="12" y1="15" x2="16.5" y2="21.5" />
+      </g>
+    </symbol>
+
+    <!-- PIVO: planted stance, ball held at feet -->
+    <symbol id="pos-pivo" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="4.4" r="2.1" fill="currentColor" stroke="none" />
+        <line x1="12" y1="7" x2="12" y2="15.5" />
+        <line x1="12" y1="9.5" x2="8" y2="13" />
+        <line x1="12" y1="9.5" x2="16" y2="13" />
+        <line x1="12" y1="15.5" x2="9" y2="21.5" />
+        <line x1="12" y1="15.5" x2="15" y2="21.5" />
+        <circle cx="17.5" cy="20.5" r="1.6" />
+      </g>
+    </symbol>
+
+    <!-- ALA: diagonal running stride -->
+    <symbol id="pos-ala" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="7.6" cy="4.8" r="2.1" fill="currentColor" stroke="none" />
+        <line x1="7.6" y1="7.4" x2="13.5" y2="12.5" />
+        <line x1="9" y1="8.6" x2="4" y2="11.5" />
+        <line x1="11.5" y1="10.8" x2="16.5" y2="8.5" />
+        <line x1="13.5" y1="12.5" x2="10.5" y2="19" />
+        <line x1="13.5" y1="12.5" x2="19.5" y2="15.5" />
+      </g>
+    </symbol>
+
+    <!-- FIXO: low, wide defensive crouch -->
+    <symbol id="pos-fixo" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="6.2" r="2.1" fill="currentColor" stroke="none" />
+        <line x1="12" y1="8.8" x2="12" y2="14" />
+        <line x1="12" y1="10" x2="6" y2="12" />
+        <line x1="12" y1="10" x2="18" y2="12" />
+        <line x1="12" y1="14" x2="6.5" y2="19.5" />
+        <line x1="12" y1="14" x2="17.5" y2="19.5" />
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="platform-strip">
+  <div class="platform-wordmark">
+    <span class="dot" aria-hidden="true"></span>
+    MATCH MATE <small>워크스페이스</small>
+  </div>
+  <button class="team-switcher" type="button" aria-haspopup="true">
+    <!-- mini crest reuses the same placeholder shield mark, simplified -->
+    <svg class="mini-crest" viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="18" fill="none" stroke="currentColor" stroke-width="2" opacity="0.35" />
+      <path d="M20 10 L28 13.5 L28 21 Q28 28 20 31 Q12 28 12 21 L12 13.5 Z" fill="var(--accent)" opacity="0.9" />
+    </svg>
+    한발더FC
+    <span class="chevron" aria-hidden="true">▾</span>
+  </button>
+</div>
+
+<main>
+  <section class="match-hero" aria-label="팀 브랜드">
+    <div class="crest-wrap">
+      <!-- PLACEHOLDER CREST — no real team logo file exists yet. Ring + shield
+           silhouette + "O·M·S" monogram + arc text. Swap this <svg> for the
+           real crest artwork later; nothing else references crest pixels. -->
+      <svg id="crest-svg" viewBox="0 0 200 200" role="img" aria-label="한발더FC 팀 배지 (임시)">
+        <defs>
+          <path id="crestArcTop" d="M38,104 A62,62 0 0 1 162,104" fill="none" />
+          <path id="crestArcBottom" d="M158,124 A62,62 0 0 1 42,124" fill="none" />
+        </defs>
+        <circle cx="100" cy="100" r="94" fill="var(--surface-2)" stroke="var(--accent)" stroke-width="3" />
+        <circle cx="100" cy="100" r="82" fill="none" stroke="var(--border-strong)" stroke-width="1" />
+        <path d="M100,58 L134,70 L134,108 Q134,140 100,154 Q66,140 66,108 L66,70 Z"
+              fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" opacity="0.85" />
+        <text font-size="15" font-weight="800" letter-spacing="2" fill="currentColor" text-anchor="middle">
+          <tspan x="100" y="107">O·M·S</tspan>
+        </text>
+        <text font-size="13" font-weight="700" letter-spacing="2" fill="var(--accent)">
+          <textPath href="#crestArcTop" startOffset="50%" text-anchor="middle">한발더FC</textPath>
+        </text>
+        <text font-size="9" font-weight="700" letter-spacing="3" fill="var(--text-faint)">
+          <textPath href="#crestArcBottom" startOffset="50%" text-anchor="middle">ONE MORE STEP</textPath>
+        </text>
+      </svg>
+    </div>
+    <div class="hero-copy">
+      <h1>한발더FC</h1>
+      <p class="slogan">ONE MORE STEP</p>
+      <div class="hero-meta">
+        <span><strong>8월 9일(일) 19:00</strong> 킥오프</span>
+        <span>우리동네 풋살파크 · 2번 코트 (실내)</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="voting" aria-label="출석 투표">
+    <div class="panel-head">
+      <h2>이번 주 매치 출석</h2>
+      <span class="live-badge"><span class="pulse" aria-hidden="true"></span>실시간 집계</span>
+    </div>
+
+    <div class="attendance-counter">
+      <span class="num">16</span>
+      <span class="label">명 확정 (게스트 2명 포함) · 출석 마감까지 남은 투표 5표</span>
+    </div>
+
+    <div class="vote-stats">
+      <div class="vote-stat going">
+        <div class="n">14</div>
+        <div class="t">GOING</div>
+      </div>
+      <div class="vote-stat undecided">
+        <div class="n">5</div>
+        <div class="t">UNDECIDED</div>
+      </div>
+      <div class="vote-stat not-going">
+        <div class="n">3</div>
+        <div class="t">NOT GOING</div>
+      </div>
+      <div class="vote-stat">
+        <div class="n">2</div>
+        <div class="t">GUEST</div>
+      </div>
+    </div>
+
+    <div class="chip-row" aria-label="참석 확정 인원">
+      <span class="chip">민준</span>
+      <span class="chip">서준</span>
+      <span class="chip">하늘</span>
+      <span class="chip">태양</span>
+      <span class="chip">현우</span>
+      <span class="chip">성민</span>
+      <span class="chip">재호</span>
+      <span class="chip">도경</span>
+      <span class="chip more">+8</span>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="팀 나누기 결과">
+    <div class="panel-head">
+      <h2>팀 나누기 결과</h2>
+      <span class="hint">파워 밸런스 자동 배정</span>
+    </div>
+
+    <div class="team-grid">
+      <div class="team-card team-a">
+        <div class="team-card-head">
+          <span class="team-tag"><span class="swatch"></span>A팀</span>
+          <span class="team-power">평균 83</span>
+        </div>
+        <ul class="roster">
+          <li>
+            <svg class="pos-icon"><use href="#pos-goleiro" /></svg>
+            <span class="player-name">김도윤</span>
+            <span class="player-pos">GOLEIRO</span>
+            <span class="player-rating">78</span>
+          </li>
+          <li>
+            <svg class="pos-icon"><use href="#pos-fixo" /></svg>
+            <span class="player-name">박서준</span>
+            <span class="player-pos">FIXO</span>
+            <span class="player-rating">84</span>
+          </li>
+          <li>
+            <svg class="pos-icon"><use href="#pos-ala" /></svg>
+            <span class="player-name">이하늘</span>
+            <span class="player-pos">ALA</span>
+            <span class="player-rating">86</span>
+          </li>
+          <li>
+            <svg class="pos-icon"><use href="#pos-pivo" /></svg>
+            <span class="player-name">최준영</span>
+            <span class="player-pos">PIVO</span>
+            <span class="player-rating">81</span>
+          </li>
+          <li>
+            <svg class="pos-icon"><use href="#pos-ala" /></svg>
+            <span class="player-name">정민재</span>
+            <span class="player-pos">ALA</span>
+            <span class="player-rating">85</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="team-card team-b">
+        <div class="team-card-head">
+          <span class="team-tag"><span class="swatch"></span>B팀</span>
+          <span class="team-power">평균 82</span>
+        </div>
+        <ul class="roster">
+          <li>
+            <svg class="pos-icon"><use href="#pos-goleiro" /></svg>
+            <span class="player-name">오태양</span>
+            <span class="player-pos">GOLEIRO</span>
+            <span class="player-rating">76</span>
+          </li>
+          <li>
+            <svg class="pos-icon"><use href="#pos-fixo" /></svg>
+            <span class="player-name">강현우</span>
+            <span class="player-pos">FIXO</span>
+            <span class="player-rating">83</span>
+          </li>
+          <li>
+            <svg class="pos-icon"><use href="#pos-ala" /></svg>
+            <span class="player-name">윤성민</span>
+            <span class="player-pos">ALA</span>
+            <span class="player-rating">84</span>
+          </li>
+          <li>
+            <svg class="pos-icon"><use href="#pos-pivo" /></svg>
+            <span class="player-name">임재호</span>
+            <span class="player-pos">PIVO</span>
+            <span class="player-rating">87</span>
+          </li>
+          <li>
+            <svg class="pos-icon"><use href="#pos-ala" /></svg>
+            <span class="player-name">한도경</span>
+            <span class="player-pos">ALA</span>
+            <span class="player-rating">80</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="team-card team-c">
+        <div class="team-card-head">
+          <span class="team-tag"><span class="swatch"></span>C팀</span>
+          <span class="team-power">평균 82</span>
+        </div>
+        <ul class="roster">
+          <li>
+            <svg class="pos-icon"><use href="#pos-goleiro" /></svg>
+            <span class="player-name">신동혁</span>
+            <span class="player-pos">GOLEIRO</span>
+            <span class="player-rating">79</span>
+          </li>
+          <li>
+            <svg class="pos-icon"><use href="#pos-fixo" /></svg>
+            <span class="player-name">조성재</span>
+            <span class="player-pos">FIXO</span>
+            <span class="player-rating">82</span>
+          </li>
+          <li>
+            <svg class="pos-icon"><use href="#pos-ala" /></svg>
+            <span class="player-name">배용준</span>
+            <span class="player-pos">ALA</span>
+            <span class="player-rating">83</span>
+          </li>
+          <li>
+            <svg class="pos-icon"><use href="#pos-pivo" /></svg>
+            <span class="player-name">문지호</span>
+            <span class="player-pos">PIVO</span>
+            <span class="player-rating">85</span>
+          </li>
+          <li>
+            <svg class="pos-icon"><use href="#pos-ala" /></svg>
+            <span class="player-name">안재민</span>
+            <span class="player-pos">ALA</span>
+            <span class="player-rating">81</span>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="대진표">
+    <div class="panel-head">
+      <h2>대진표</h2>
+      <span class="hint">승자 진출 방식 · 3팀 로테이션</span>
+    </div>
+
+    <div class="bracket-list">
+      <div class="bracket-row next">
+        <span class="bracket-index">1경기</span>
+        <div class="bracket-match">
+          <span class="bracket-side side-a"><span class="swatch"></span>A팀</span>
+          <span class="vs">vs</span>
+          <span class="bracket-side side-b"><span class="swatch"></span>B팀</span>
+        </div>
+        <div class="bracket-meta">
+          <span class="bracket-status">다음 경기</span>
+          <span>19:00 · 코트1</span>
+        </div>
+      </div>
+
+      <div class="bracket-row">
+        <span class="bracket-index">2경기</span>
+        <div class="bracket-match">
+          <span class="bracket-side side-c"><span class="swatch"></span>C팀</span>
+          <span class="vs">vs</span>
+          <span class="bracket-side">1경기 승자</span>
+        </div>
+        <div class="bracket-meta">
+          <span class="bracket-status">예정</span>
+          <span>19:20 · 코트1</span>
+        </div>
+      </div>
+
+      <div class="bracket-row">
+        <span class="bracket-index">3경기</span>
+        <div class="bracket-match">
+          <span class="bracket-side">1경기 패자</span>
+          <span class="vs">vs</span>
+          <span class="bracket-side">2경기 승자</span>
+        </div>
+        <div class="bracket-meta">
+          <span class="bracket-status">예정</span>
+          <span>19:40 · 코트1</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <p class="footnote">골키퍼 로테이션은 팀별 자율 교대로 진행됩니다.</p>
+</main>
