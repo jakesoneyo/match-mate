@@ -28,6 +28,20 @@ interface AttendanceRow {
   opportunities: bigint | number;
 }
 
+export interface AttendanceRankingRow {
+  userId: string;
+  attended: number;
+  opportunities: number;
+  lateCount: number;
+}
+
+interface AttendanceRankingRawRow {
+  userId: string;
+  attended: bigint | number;
+  opportunities: bigint | number;
+  lateCount: bigint | number;
+}
+
 @Injectable()
 export class PlayerStatsRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -98,5 +112,39 @@ export class PlayerStatsRepository {
     }
 
     return result;
+  }
+
+  /**
+   * `GET /rankings/attendance` 전용 — DATA-MODEL 6-2 (b)와 같은 형태이지만 "최근 N경기"가
+   * 아니라 임의의 날짜 구간(from~to)으로 집계한다(API.md 10장). 팀 전체 인원을 대상으로
+   * 하는 쿼리 1개로 끝난다(N+1 없음).
+   */
+  async loadAttendanceRanking(
+    teamId: string,
+    from: Date,
+    to: Date,
+  ): Promise<AttendanceRankingRow[]> {
+    const rows = await this.prisma.$queryRaw<AttendanceRankingRawRow[]>`
+      WITH ranged AS (
+        SELECT id FROM matches
+         WHERE "teamId" = ${teamId} AND status = 'FINISHED'
+           AND "kickoffAt" >= ${from} AND "kickoffAt" <= ${to}
+      )
+      SELECT u.id AS "userId",
+             count(ac.id) AS attended,
+             count(ac.id) FILTER (WHERE ac."isLate") AS "lateCount",
+             (SELECT count(*) FROM ranged) AS opportunities
+        FROM users u
+        LEFT JOIN attendance_checks ac
+               ON ac."userId" = u.id AND ac."matchId" IN (SELECT id FROM ranged)
+       WHERE u."teamId" = ${teamId}
+       GROUP BY u.id;
+    `;
+    return rows.map((r) => ({
+      userId: r.userId,
+      attended: Number(r.attended),
+      opportunities: Number(r.opportunities),
+      lateCount: Number(r.lateCount),
+    }));
   }
 }

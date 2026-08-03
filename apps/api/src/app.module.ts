@@ -9,6 +9,12 @@ import { TeamsModule } from './teams/teams.module';
 import { MatchesModule } from './matches/matches.module';
 import { AttendanceModule } from './attendance/attendance.module';
 import { RealtimeModule } from './realtime/realtime.module';
+import { TeamSplitModule } from './team-split/team-split.module';
+import { BracketModule } from './bracket/bracket.module';
+import { MomModule } from './mom/mom.module';
+import { RankingsModule } from './rankings/rankings.module';
+import { FeedbackModule } from './feedback/feedback.module';
+import { AppFeedbackModule } from './app-feedback/app-feedback.module';
 
 @Module({
   imports: [
@@ -21,6 +27,12 @@ import { RealtimeModule } from './realtime/realtime.module';
     MatchesModule,
     AttendanceModule,
     RealtimeModule,
+    TeamSplitModule,
+    BracketModule,
+    MomModule,
+    RankingsModule,
+    FeedbackModule,
+    AppFeedbackModule,
   ],
 })
 export class AppModule {}

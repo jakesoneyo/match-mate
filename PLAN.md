@@ -112,7 +112,7 @@
 
 - `schemas/` — auth · team · match · attendance · split · bracket · mom · feedback (API.md의 스키마 그대로)
   - **`loginSchema`에만** `z.union([z.literal('admin'), z.string().email()])`. `registerSchema`는 순수 `z.string().email()` — 절대 예외 없음
-  - `checkinSchema`는 `discriminatedUnion('source')`로 `SELF` / `ADMIN` / `GEOFENCE`(Phase 2 자리)
+  - `checkinSchema`는 `discriminatedUnion('source')`로 `SELF` / `ADMIN`. `GEOFENCE`는 Phase 2 시작 시 분기 추가(지금 만들지 않음)
 - `socket-events.ts` — 이벤트명 상수 + payload 타입 6종(서버→클라) + 2종(클라→서버). 서버·클라가 같은 소스를 import
 
 ### A 완료 조건 (implementer가 스스로 확인)
@@ -174,8 +174,8 @@
 
 - `PUT /matches/:id/vote` — 트랜잭션 안에서 vote upsert + **MatchGuest 행 수 동기화**, 커밋 후 `attendance:updated`
 - `GET /matches/:id/non-voters`(🛡), `PATCH /matches/:id/guests/:guestId`(🛡)
-- `POST /matches/:id/checkin` — `discriminatedUnion` 3소스가 **한 엔드포인트로 수렴**
-  - `ADMIN` 소스는 ADMIN만(아니면 403), `GEOFENCE`는 현재 400 `NOT_IMPLEMENTED`(Phase 2 자리)
+- `POST /matches/:id/checkin` — `discriminatedUnion` 2소스(`SELF`/`ADMIN`)가 **한 엔드포인트로 수렴**
+  - `ADMIN` 소스는 ADMIN만(아니면 403)
   - **지각 판정을 체크 시점에 계산해 저장**, 중복 체크는 200 멱등
 - `DELETE /matches/:id/checkin/:userId`(🛡) — MOM 투표가 이미 있으면 응답에 `warning: 'MOM_VOTE_EXISTS'`
 - **`MatchGateway`**
@@ -212,7 +212,7 @@
 ### C-2. Bracket 연동 (45분)
 
 - `POST /matches/:id/bracket/draw`(🛡) — 시드 생성·저장 후 `seededShuffle`로 오프닝 페어 결정. 분할 없으면 422, 진행 중이면 409
-- `PUT /matches/:id/bracket/games/:gameNo/result`(🛡) — **결과 저장 → 이후 gameNo 행 전부 삭제 → `generateSchedule` 재계산 → 재생성**을 한 트랜잭션으로. 커밋 후 `bracket:updated`(전체 스냅샷)
+- `PUT /matches/:id/bracket/games/:gameNo/result`(🛡) — **결과 저장 → `generateSchedule` 재계산 → 이후 행 대조**를 한 트랜잭션으로(API.md 참고). 미진행 행은 삭제 후 재생성, **이미 스코어가 있는데 조합이 바뀐 행은 삭제하지 않고 `needsReview=true`만 세팅**. 커밋 후 `bracket:updated`(전체 스냅샷, `needsReview` 포함)
 - `GET /matches/:id/bracket`
 
 ### C-3. MOM (60분)
@@ -223,10 +223,11 @@
 - `@nestjs/schedule` 매 1분 `revealDueMomVotes` — 같은 `tryReveal` 재사용(부분 인덱스가 이 쿼리를 받는다)
 - `GET /matches/:id/mom` — 개봉 전엔 진행률만, 개봉 후 **총 투표 5건 미만이면 `distribution: null`**(NFR-P6)
 
-### C-4. Rankings + Feedback (30분)
+### C-4. Rankings + Feedback (40분)
 
 - `GET /rankings/mom?month=`(`groupBy` 1회 + 유저 조회 1회), `GET /rankings/attendance?from=&to=`
-- `GET/POST /feedback`, `PATCH /feedback/:id/status`(🛡) — **소켓 없음**(F5-3)
+- `GET/POST /feedback` — **팀원 전체(ADMIN/MEMBER 무관) 조회 가능**(F5-1, 조회 제한 없음), `PATCH /feedback/:id/status`(🛡, 해당 팀 `Role=ADMIN`만) — **소켓 없음**(F5-3)
+- `POST /app-feedback` — 로그인한 아무 팀원이나 호출 가능한 **쓰기 전용** 엔드포인트(F5-4). `AppFeedback` 테이블에 저장만 하고 GET은 만들지 않는다(개발자가 DB 직접 확인)
 
 ### C-5. 시드 스크립트 ⭐ (40분)
 
@@ -246,7 +247,7 @@
 
 1. `attendance.service.spec.ts` — 지각 판정 경계값(유예 정확히 5분), 게스트 행 동기화(증가·감소·`GOING` 해제 시 전량 삭제)
 2. `mom.service.spec.ts` — 자격 검사 3종, 해시에 `matchId`가 섞이는지(같은 유저·다른 매치 → 다른 해시)
-3. `bracket.service.spec.ts` — 정정 시 이후 행 삭제 범위가 정확한지
+3. `bracket.service.spec.ts` — 정정 시 미진행 행 재생성 범위 + **이미 스코어 있는 행의 조합이 어긋나면 삭제 대신 `needsReview=true`가 세팅되는지**(F3-6)
 
 **통합 테스트 (Testcontainers Postgres)** — L 티어 필수. **진짜 DB가 아니면 의미 없는 것들만** 여기 둔다
 

@@ -1,0 +1,65 @@
+name: CI
+
+# 파이프라인 순서(PLAN C-6): typecheck → lint → shared build → shared test →
+# api build → api unit test → api integration test(Testcontainers) → web build.
+# 시드는 여기서 실행하지 않는다(운영 DB 오염 방지) — pnpm --filter api seed는 로컬/배포 전용.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  # 통합 테스트는 Testcontainers가 그때그때 띄우는 일회용 Postgres만 쓴다.
+  # 아래 값들은 ConfigModule의 필수 환경변수 검증을 통과시키기 위한 CI 전용 더미값이며,
+  # 실제 운영 시크릿(Neon DATABASE_URL 등)과는 무관하다 — GitHub Secrets가 필요 없다.
+  DATABASE_URL: postgresql://ci:ci@localhost:5432/ci_placeholder
+  DIRECT_URL: postgresql://ci:ci@localhost:5432/ci_placeholder
+  JWT_SECRET: ci-only-placeholder-jwt-secret-value
+  MOM_VOTE_SECRET: ci-only-placeholder-mom-vote-secret
+  CORS_ORIGINS: http://localhost:5173
+  PORT: 3000
+  TZ: UTC
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Build @match-mate/shared
+        run: pnpm --filter @match-mate/shared build
+
+      - name: Test @match-mate/shared (SC-1~SC-9)
+        run: pnpm --filter @match-mate/shared test
+
+      - name: Build api
+        run: pnpm --filter api build
+
+      - name: Unit test api (mocked Prisma)
+        run: pnpm --filter api test
+
+      # ubuntu-latest 러너는 Docker가 기본 탑재돼 있어 Testcontainers가 별도 서비스 설정 없이 동작한다
+      - name: Integration test api (Testcontainers Postgres)
+        run: pnpm --filter api test:int
+
+      - name: Build web
+        if: hashFiles('apps/web/package.json') != ''
+        run: pnpm --filter web build

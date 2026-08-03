@@ -43,8 +43,9 @@
 | GET      | `/feedback`                                 |  🔒  | 피드백 목록(상태 필터·페이지네이션)              |
 | POST     | `/feedback`                                 |  🔒  | 피드백 작성                                      |
 | PATCH    | `/feedback/:id/status`                      |  🛡   | 상태 변경                                        |
+| POST     | `/app-feedback`                             |  🔒  | 앱 자체 피드백(개발자 전용, 쓰기 전용, F5-4)     |
 
-**없는 것**: 매치 삭제(=`status: CANCELED`), 유저 삭제, 팀 삭제, 소켓을 통한 쓰기.
+**없는 것**: 매치 삭제(=`status: CANCELED`), 유저 삭제, 팀 삭제, 소켓을 통한 쓰기, `GET /app-feedback`(개발자가 DB 직접 확인).
 
 ---
 
@@ -157,19 +158,14 @@ JWT payload: `{ sub, teamId, role }`. **이 토큰이 REST와 소켓 핸드셰�
 
 ### `POST /auth/refresh`
 
-**필수 헤더**: `X-Client-Type: web | mobile` — 없으면 400.
+**필수 헤더**: `X-Client-Type: web` — 없으면 400.
 (커스텀 헤더가 preflight를 강제하고, preflight는 CORS 화이트리스트에서 막히므로 임의 사이트의 CSRF 트리거가 차단된다.)
 
-| 클라이언트 | 요청에 담기는 refresh   | 응답에 담기는 refresh                  |
-| ---------- | ----------------------- | -------------------------------------- |
-| `web`      | `rt` 쿠키               | **새 `rt` 쿠키만** (바디에 넣지 않음)  |
-| `mobile`   | 바디 `{ refreshToken }` | **바디 `refreshToken`** (Phase 2 대비) |
+Phase 1은 웹 쿠키 계약 하나만 구현한다. 요청은 `rt` 쿠키로 받고, 응답은 새 `rt` 쿠키만 내려준다(바디에 넣지 않음). Phase 2 모바일 앱이 시작되면 `X-Client-Type: mobile` 분기와 바디 `{ refreshToken }` 요청/응답 모드를 추가하면 되고, 이 웹 경로는 그대로 둔다 — 지금 미리 만들지 않는다.
 
 ```jsonc
-// 200 (web)
+// 200
 { "accessToken": "eyJ..." }
-// 200 (mobile)
-{ "accessToken": "eyJ...", "refreshToken": "b64url..." }
 ```
 
 - 회전: 기존 토큰 revoke → 같은 `familyId`로 새 토큰 발급(`replacedById` 연결).
@@ -543,23 +539,19 @@ Phase 1은 **화면 확인까지**. Push 발송은 Phase 2(SPEC 2-7).
 
 ### `POST /matches/:id/checkin` 🔒
 
-**3가지 출석 소스가 이 엔드포인트 하나로 수렴한다**(Phase 2의 `GEOFENCE`도 여기로 들어온다).
+**Phase 1의 출석 소스는 2가지**(`SELF`/`ADMIN`), 둘 다 이 엔드포인트 하나로 수렴한다. Phase 2 지오펜싱이 시작되면 `GEOFENCE` 소스를 이 스키마에 유니온 분기 하나 추가하는 식으로 확장한다(ARCHITECTURE 8-2) — 지금은 만들지 않는다.
 
 ```jsonc
 // (a) 본인 체크
 { "source": "SELF" }
 // (b) 관리자 대리 체크 — 🛡
 { "source": "ADMIN", "userId": "uuid" }
-// (c) Phase 2 예정 — 지금은 스키마에 자리만 있고 서버가 400을 반환한다
-{ "source": "GEOFENCE", "lat": 37.5, "lng": 127.0 }
 ```
 
 ```ts
 export const checkinSchema = z.discriminatedUnion("source", [
   z.object({ source: z.literal("SELF") }),
   z.object({ source: z.literal("ADMIN"), userId: z.string().uuid() }),
-  // Phase 2 자리. 서버는 현재 NOT_IMPLEMENTED(400)로 응답한다.
-  z.object({ source: z.literal("GEOFENCE"), lat: z.number(), lng: z.number() }),
 ]);
 ```
 
@@ -682,10 +674,13 @@ export const gameResultSchema = z.object({
 **서버 동작 순서 (정정 포함, 이게 F3-6의 전부)**
 
 1. 해당 `gameNo` 결과를 저장한다. `winner`는 점수로 결정하고, 동점이면 `DRAW`(다음 대진에서는 **원정이 패자** 규칙).
-2. **`gameNo`보다 큰 경기 행을 전부 삭제한다** — 이후 일정은 이 결과에 의존하므로 무효다.
-3. 남은 결과 로그 전체를 `generateSchedule()`(순수 함수)에 넣어 **대진표·다음 경기·순위표를 재계산**한다.
-4. 새로 생성된 다음 경기 행을 `createMany`로 저장한다. 1~4가 **한 트랜잭션**.
-5. 커밋 후 `bracket:updated` 브로드캐스트(전체 스냅샷).
+2. 남은 결과 로그 전체를 `generateSchedule()`(순수 함수)에 넣어 **대진표·다음 경기·순위표를 재계산**한다.
+3. `gameNo`보다 큰 기존 경기 행들을 새 프로젝션과 하나씩 비교한다:
+   - **아직 스코어가 없는 행**(미진행) → 그냥 삭제하고 새 프로젝션으로 교체. 잃을 데이터가 없어 안전하다.
+   - **이미 스코어가 입력된 행**인데 새 프로젝션의 팀 조합(`squadHome`/`squadAway`)이 원래 기록과 달라졌다면 → **행과 스코어는 그대로 두고 `needsReview = true`만 세팅**. 실제 코트에서 뛴 조합과 기록된 스코어의 정합성을 서버가 임의로 재배정하지 않는다(관리자 확인 필요).
+   - 이미 스코어가 있고 조합도 그대로면 → 손대지 않는다.
+4. 새 프로젝션에서 기존 행보다 더 뒤에 있는 경기는 `createMany`로 새로 생성한다. 1~4가 **한 트랜잭션**.
+5. 커밋 후 `bracket:updated` 브로드캐스트(전체 스냅샷, `needsReview` 플래그 포함).
 
 ```jsonc
 // 200
@@ -824,7 +819,11 @@ DATA-MODEL 6-2 (b)와 같은 집계를 재사용한다.
 
 ## 11. Feedback
 
+**용어: "관리자"는 개발자가 아니라, 해당 팀 안에서 `Role=ADMIN`인 팀원(팀장급) 1명.**
+
 ### `GET /feedback?status=NEW&page=1&limit=20` 🔒 → 목록(작성자 포함, 1쿼리)
+
+팀 스코프 조회 — **팀원 전체(ADMIN/MEMBER 무관) 조회 가능**(F5-1). 조회 범위 제한 없음.
 
 ### `POST /feedback` 🔒
 
@@ -834,9 +833,23 @@ DATA-MODEL 6-2 (b)와 같은 집계를 재사용한다.
 
 ### `PATCH /feedback/:id/status` 🛡
 
+해당 팀의 **`Role=ADMIN` 팀원만** 호출 가능.
+
 ```jsonc
 { "status": "IN_PROGRESS" }
 ```
+
+### `POST /app-feedback` 🔒
+
+앱 자체에 대한 의견을 개발자에게 보내는 **쓰기 전용** 채널(F5-4). 팀 소속과 무관하게 로그인한 아무 사용자나 호출 가능 — 위 `Feedback`(팀내 건의함)과는 수신자·목적이 다른 별도 기능.
+
+```jsonc
+{ "content": "..." } // content 1~2000
+// 201
+{ "id": "uuid" }
+```
+
+조회 API는 없다 — 개발자가 Neon 콘솔/Prisma Studio로 직접 확인한다(Phase 1 YAGNI).
 
 **실시간 없음.** TanStack Query 캐시 무효화로 충분하다(SPEC F5-3).
 

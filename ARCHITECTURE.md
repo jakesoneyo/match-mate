@@ -173,12 +173,12 @@ sequenceDiagram
         API-->>C: 401 TOKEN_REUSE_DETECTED
     else 정상
         API->>DB: 기존 행 revoke + 새 행 insert (같은 familyId, replacedById 연결)
-        API-->>C: 200 { accessToken } (+ 모바일이면 바디에 refreshToken)
+        API-->>C: 200 { accessToken }
     end
 ```
 
 - 저장은 **원문이 아니라 `sha256(token)`**. DB 유출 시 토큰이 그대로 쓰이지 않게 한다(bcrypt가 아닌 sha256인 이유: 128비트 랜덤 토큰이라 사전 공격 대상이 아니고, refresh는 요청마다 조회되므로 비용이 싼 해시가 맞다).
-- **웹/모바일 겸용 계약**: 요청 헤더 `X-Client-Type: web | mobile`.
+- **Phase 1은 웹 쿠키 계약 하나만**. `/auth/refresh`는 `X-Client-Type: web` 헤더를 요구해 preflight를 강제(CSRF 방어, SPEC NFR S-2). Phase 2 모바일 앱이 시작되면 이 헤더 체크에 `mobile` 분기와 바디 응답 모드를 추가하면 되고, 지금 있는 웹 경로는 그대로 둔다 — 미리 만들어두지 않는다.
   - `web` → refresh는 **쿠키로만** 오가고 응답 바디에 넣지 않는다.
   - `mobile` → 쿠키를 못 쓰므로 바디에 담아 내려준다. **지금 만들어 두어 Phase 2에서 API를 다시 뜯지 않는다.**
 - **CSRF 방어**: Vercel(웹)과 Render(API)는 서로 다른 사이트라 refresh 쿠키는 `SameSite=None`일 수밖에 없다. 그래서 `/auth/refresh`는 **커스텀 헤더 `X-Client-Type`을 필수**로 요구한다. 커스텀 헤더는 preflight를 강제하고, preflight는 CORS 화이트리스트에서 거부되므로 **임의 사이트가 사용자의 쿠키로 refresh를 트리거할 수 없다.** (헤더 없는 요청은 400)
@@ -483,8 +483,9 @@ graph LR
 
 ### 8-2. 위치 기반 자동 출석 (지오펜싱)
 
-- **스키마 준비 완료**: `Match.venueLat` / `venueLng` / `venueRadiusM` 컬럼을 Phase 1에 미리 만든다(값은 채우되 Phase 1 로직은 사용하지 않음).
-- **enum 준비 완료**: `CheckinSource.GEOFENCE` 자리가 이미 있고, 체크인 엔드포인트도 **하나로 수렴**되어 있어 소스만 추가하면 된다.
+**Phase 1에는 스키마·enum 자리를 미리 만들어두지 않는다** — 실제로 필요해지기 전까지는 값이 채워지지 않는 컬럼을 유지보수할 이유가 없다(YAGNI). 다만 확장 자체는 값싸다:
+
+- 체크인 엔드포인트가 이미 **하나로 수렴**(`POST /matches/:id/checkin`)되어 있어, Phase 2 시작 시 `Match`에 `venueLat/venueLng/venueRadiusM` 컬럼 추가 + `CheckinSource` enum에 `GEOFENCE` 값 추가하는 마이그레이션 하나면 된다. 기존 `SELF`/`ADMIN` 분기는 안 건드림.
 - 앱: `expo-location`의 백그라운드 지오펜싱으로 구장 반경 진입 시 `POST /matches/:id/checkin { source: 'GEOFENCE', lat, lng }` 호출.
 - 서버 추가 작업(Phase 2): 좌표가 실제로 반경 안인지 **서버에서 재검증**(클라이언트 좌표는 위조 가능) + 킥오프 ±2시간 창 제한.
 
@@ -509,6 +510,14 @@ graph LR
 - **다중 팀 소속**: Phase 1은 `User.teamId` 단일. 필요해지면 `TeamMember(userId, teamId, role)` 조인 테이블로 승격하고 JWT의 `teamId`를 "현재 선택 팀"으로 바꾼다(DATA-MODEL 7장에 마이그레이션 경로 기재).
 - **Push 알림**: 미투표자 리마인더를 Expo Push로. `User.pushToken` 컬럼 추가만 하면 된다(Phase 1에는 만들지 않는다).
 - **다중 인스턴스**: 소켓 팬아웃이 프로세스 로컬이므로 인스턴스를 늘리면 `@socket.io/redis-adapter`가 필요하다. 지금은 단일 인스턴스 전제.
+
+### 8-6. 타팀 매치 게시판 (상대팀 구하기)
+
+> "이번 주 검단 6:6 구합니다" 식으로 다른 풋살팀과 매치를 잡는 게시판. **지금 스코프엔 없음** — NFR-P(팀 격리)와 정반대 방향(팀 간에 보여야 함)이라 검증된 필요성이 확인된 뒤 별도 기능으로 추가한다.
+
+- **지금 Match/Team 스키마는 그대로 둔다.** 이 기능은 `Match`를 고치는 게 아니라 **완전히 새로운 테이블**(예: `MatchListing(teamId, venue, dateTime, headcount, status)`)을 추가하는 방식으로 얹는다 — 기존 팀 관리·팀 나누기·대진 로직과 무관.
+- **NFR-P 예외는 이 새 기능의 읽기 경로 하나에만 국한**시킨다. 지금 있는 팀 스코프 가드(모든 쿼리 `teamId` 필터)는 그대로 두고, `MatchListing` 목록 조회만 "다른 팀에도 보임"으로 의도적으로 예외 처리 — 기존 격리 로직 전체를 뜯어고치지 않는다.
+- 매치 성사 후 실제로 두 팀이 만나는 것 자체는 이 앱 밖의 일(현장에서 조끼 색 등으로 구분)로 남겨두거나, 필요해지면 그때 `MatchListing`에 `matchedTeamId` 같은 필드를 추가하는 정도로 충분하다 — 지금 미리 만들 필요 없음.
 
 ---
 

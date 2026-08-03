@@ -94,11 +94,12 @@ model Team {
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
-  users     User[]
-  matches   Match[]
-  jerseys   SquadJersey[]
-  feedbacks FeedbackPost[]
-  momAwards MomAward[]
+  users        User[]
+  matches      Match[]
+  jerseys      SquadJersey[]
+  feedbacks    FeedbackPost[]
+  momAwards    MomAward[]
+  appFeedbacks AppFeedback[]
 
   @@map("teams")
 }
@@ -140,6 +141,7 @@ model User {
   momTargeted   MomVote[]
   momAwards     MomAward[]
   feedbackPosts FeedbackPost[]
+  appFeedbacks  AppFeedback[]
 
   @@index([teamId, role])
   @@index([teamId, position])
@@ -294,6 +296,9 @@ model BracketGame {
   /// null = 아직 안 치른 경기. DRAW 포함(무승부는 '원정이 패자' 룰로 다음 대진이 결정된다)
   winnerSquad GameWinner?
   playedAt    DateTime?   @db.Timestamptz(3)
+  /// 과거 경기 정정 재계산으로 이 경기의 팀 조합(squadHome/Away)이 원래 기록과 달라졌을 때 true(F3-6).
+  /// 스코어는 자동 재배정하지 않고 관리자 재확인을 기다린다
+  needsReview Boolean     @default(false)
 
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
 
@@ -359,4 +364,21 @@ model FeedbackPost {
 
   @@index([teamId, status, createdAt(sort: Desc)])
   @@map("feedback_posts")
+}
+
+/// 개발자 전용 앱 피드백(F5-4). FeedbackPost와 의도적으로 분리된 테이블 —
+/// teamId는 개발자가 보는 맥락 정보일 뿐 접근 제어에 쓰이지 않는다(NFR-P 팀 격리 대상 아님).
+/// 쓰기 전용: Phase 1은 조회 API/화면을 만들지 않고 개발자가 DB를 직접 확인한다
+model AppFeedback {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  teamId    String   @db.Uuid
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt(sort: Desc)])
+  @@map("app_feedback")
 }

@@ -1,0 +1,16 @@
+node_modules
+**/node_modules
+dist
+**/dist
+coverage
+**/coverage
+apps/api/src/generated
+apps/web
+.git
+.vercel
+.vscode
+.idea
+*.md
+.env
+.env.*
+!.env*.example

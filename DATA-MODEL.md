@@ -79,7 +79,7 @@ erDiagram
         uuid user_id FK
         timestamptz checked_at
         boolean is_late "판정 시점 규칙으로 확정 저장"
-        varchar source "SELF|ADMIN|GEOFENCE"
+        varchar source "SELF|ADMIN"
         uuid checked_by_id FK "대리 체크한 관리자"
     }
     MATCH_GUESTS {
@@ -147,7 +147,7 @@ enum Role        { ADMIN MEMBER }
 enum Rating      { S A B C }
 enum Position    { PIVO ALA FIXO GOLEIRO }
 enum VoteStatus  { GOING NOT_GOING UNDECIDED }
-enum CheckinSource { SELF ADMIN GEOFENCE }   // GEOFENCE는 Phase 2 자리
+enum CheckinSource { SELF ADMIN }   // GEOFENCE는 Phase 2 시작 시 값 추가로 확장(ARCHITECTURE 8-2)
 enum MatchStatus { SCHEDULED LIVE FINISHED CANCELED }
 enum MomStatus   { NOT_OPEN OPEN REVEALED SKIPPED }
 enum Squad       { A B C }
@@ -234,7 +234,6 @@ model RefreshToken {
   /// 같은 로그인에서 파생된 토큰 계보. 재사용 탐지 시 이 단위로 전부 폐기한다
   familyId     String    @db.Uuid
   replacedById String?   @db.Uuid
-  clientType   String    @default("web") @db.VarChar(10)  // web | mobile (Phase 2)
   expiresAt    DateTime  @db.Timestamptz(3)
   revokedAt    DateTime? @db.Timestamptz(3)
   createdAt    DateTime  @default(now()) @db.Timestamptz(3)
@@ -256,10 +255,7 @@ model Match {
 
   venueName    String?  @db.VarChar(60)
   venueAddress String?  @db.VarChar(160)
-  /// ▼ Phase 2(지오펜싱) 대비 컬럼. Phase 1 로직은 읽지 않는다 — 나중에 마이그레이션을 다시 하지 않기 위해 지금 만든다
-  venueLat      Decimal? @db.Decimal(10, 7)
-  venueLng      Decimal? @db.Decimal(10, 7)
-  venueRadiusM  Int?
+  // Phase 2 지오펜싱용 venueLat/venueLng/venueRadiusM은 그때 마이그레이션으로 추가(ARCHITECTURE 8-2) — 지금 만들지 않는다
 
   /// 팀 분할 결과 버전 — 소켓 이벤트에 실어 늦게 도착한 이벤트를 클라가 버릴 수 있게 한다
   teamsVersion Int      @default(0)
@@ -379,6 +375,9 @@ model BracketGame {
   /// null = 아직 안 치른 경기. DRAW 포함(무승부는 '원정이 패자' 룰로 다음 대진이 결정된다)
   winnerSquad GameWinner?
   playedAt   DateTime?   @db.Timestamptz(3)
+  /// 과거 경기 정정 재계산으로 이 경기의 팀 조합(squadHome/Away)이 원래 기록과 달라졌을 때 true(SPEC F3-6).
+  /// 스코어는 자동 재배정하지 않고 관리자 재확인을 기다린다
+  needsReview Boolean    @default(false)
 
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
 
@@ -429,6 +428,8 @@ model MomAward {
 }
 
 // ───────────────────────── feedback ─────────────────────────
+/// 팀내 건의함(SPEC F5-1~3). 조회는 팀원 전체(role 무관) 허용, status 변경만 해당 팀 role=ADMIN으로 제한 —
+/// 스키마 자체에는 조회 제한이 없고 서비스 레이어의 인가 로직에서 건다
 model FeedbackPost {
   id        String         @id @default(uuid()) @db.Uuid
   teamId    String         @db.Uuid
@@ -444,6 +445,23 @@ model FeedbackPost {
 
   @@index([teamId, status, createdAt(sort: Desc)])
   @@map("feedback_posts")
+}
+
+/// 개발자 전용 앱 피드백(SPEC F5-4). FeedbackPost와 의도적으로 분리된 테이블 —
+/// teamId는 개발자가 보는 맥락 정보일 뿐 접근 제어에 쓰이지 않는다(NFR-P 팀 격리 대상 아님).
+/// 쓰기 전용: Phase 1은 조회 API/화면을 만들지 않고 개발자가 DB를 직접 확인한다
+model AppFeedback {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  teamId    String   @db.Uuid
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt(sort: Desc)])
+  @@map("app_feedback")
 }
 ```
 
@@ -730,12 +748,12 @@ const tally = await tx.momVote.groupBy({
 
 ## 7. 확장 경로 (Phase 2에서 스키마를 다시 뜯지 않기 위한 메모)
 
-| 확장               | 지금 해 둔 것                                                 | 그때 추가할 것                                                                                                                      |
-| ------------------ | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| 지오펜싱 자동 출석 | `Match.venueLat/Lng/RadiusM` 컬럼, `CheckinSource.GEOFENCE`   | 서버 좌표 재검증 로직만. **마이그레이션 불필요**                                                                                    |
-| 카카오 로컬 API    | `Match.venueAddress` 입력 경로                                | 주소→좌표 변환 서비스 + 결과를 위 컬럼에 캐시                                                                                       |
-| 회비 장부 A        | —                                                             | `DuesPayment(teamId, userId, yearMonth, amount, paidAt)` 1테이블                                                                    |
-| 회비 장부 B/C      | `AttendanceCheck.isLate`가 **당시 규칙 기준으로 확정 저장**됨 | `DuesLedger(teamId, userId, matchId, kind, amount)` 원장 + 집계                                                                     |
-| Push 알림          | —                                                             | `User.pushToken` 컬럼 1개                                                                                                           |
-| 다중 팀 소속       | `User.teamId` 단일                                            | `TeamMember(userId, teamId, role)` 조인 테이블로 승격 → 기존 `teamId`는 백필 후 제거. JWT의 `teamId`는 "현재 선택 팀"으로 의미 전환 |
-| 자동 레이팅(Elo)   | `TeamAssignment.powerSnapshot`으로 그날의 전력이 보존됨       | 경기 결과 기반 레이팅 갱신 잡. 과거 스냅샷이 있어 백테스트가 가능하다                                                               |
+| 확장               | 지금 해 둔 것                                                 | 그때 추가할 것                                                                                                                                                          |
+| ------------------ | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 지오펜싱 자동 출석 | 없음(YAGNI로 지금은 컬럼·enum 값을 미리 만들지 않음)          | `Match.venueLat/Lng/RadiusM` 컬럼 + `CheckinSource.GEOFENCE` 값 추가 마이그레이션 + 서버 좌표 재검증 로직. 체크인 엔드포인트는 이미 하나로 수렴돼 있어 분기만 늘면 된다 |
+| 카카오 로컬 API    | `Match.venueAddress` 입력 경로                                | 주소→좌표 변환 서비스 + 결과를 위 컬럼에 캐시                                                                                                                           |
+| 회비 장부 A        | —                                                             | `DuesPayment(teamId, userId, yearMonth, amount, paidAt)` 1테이블                                                                                                        |
+| 회비 장부 B/C      | `AttendanceCheck.isLate`가 **당시 규칙 기준으로 확정 저장**됨 | `DuesLedger(teamId, userId, matchId, kind, amount)` 원장 + 집계                                                                                                         |
+| Push 알림          | —                                                             | `User.pushToken` 컬럼 1개                                                                                                                                               |
+| 다중 팀 소속       | `User.teamId` 단일                                            | `TeamMember(userId, teamId, role)` 조인 테이블로 승격 → 기존 `teamId`는 백필 후 제거. JWT의 `teamId`는 "현재 선택 팀"으로 의미 전환                                     |
+| 자동 레이팅(Elo)   | `TeamAssignment.powerSnapshot`으로 그날의 전력이 보존됨       | 경기 결과 기반 레이팅 갱신 잡. 과거 스냅샷이 있어 백테스트가 가능하다                                                                                                   |

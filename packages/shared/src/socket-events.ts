@@ -113,6 +113,8 @@ export interface BracketUpdatedGame {
   homeScore: number | null;
   awayScore: number | null;
   winner: GameWinner | null;
+  /** 과거 정정으로 조합이 어긋났지만 스코어는 보존된 행 — 관리자 확인 필요(F3-6) */
+  needsReview: boolean;
 }
 
 export interface BracketStanding {
