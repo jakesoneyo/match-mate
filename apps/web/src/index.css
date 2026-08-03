@@ -1,0 +1,105 @@
+/**
+ * 전역 스타일 — 디자인 시안 A(절제형)의 색상 토큰(DESIGN.md 팔레트 표)을 CSS 커스텀
+ * 프로퍼티로 그대로 옮긴다. 라이트/다크는 `prefers-color-scheme`로만 전환한다(수동 토글 없음).
+ */
+@import "tailwindcss";
+
+@theme {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+    "Pretendard Variable", Pretendard, "Segoe UI", Roboto, "Malgun Gothic",
+    sans-serif;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-text-faint: var(--text-faint);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-tint: var(--accent-tint);
+  --color-amber: var(--amber);
+  --color-amber-tint: var(--amber-tint);
+  --color-rose: var(--rose);
+  --color-rose-tint: var(--rose-tint);
+
+  --radius-card: 16px;
+}
+
+:root {
+  color-scheme: light dark;
+
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --surface-2: #eeeeea;
+  --surface-3: #e4e4de;
+  --border: rgba(20, 22, 20, 0.1);
+  --border-strong: rgba(20, 22, 20, 0.16);
+  --text: #1b1e1b;
+  --text-muted: #5c625c;
+  --text-faint: #86897f;
+
+  --accent: #2f7a4f;
+  --accent-strong: #256440;
+  --accent-tint: #e3efe6;
+  --accent-ring: rgba(47, 122, 79, 0.35);
+
+  --amber: #a8721f;
+  --amber-tint: #f5ead4;
+  --rose: #a8493f;
+  --rose-tint: #f6e2df;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12140f;
+    --surface: #1a1d17;
+    --surface-2: #20241d;
+    --surface-3: #272b23;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.16);
+    --text: #edf0ea;
+    --text-muted: #a8ada2;
+    --text-faint: #757b70;
+
+    --accent: #4f9a71;
+    --accent-strong: #6bb489;
+    --accent-tint: rgba(79, 154, 113, 0.16);
+    --accent-ring: rgba(79, 154, 113, 0.4);
+
+    --amber: #d3a054;
+    --amber-tint: rgba(211, 160, 84, 0.16);
+    --rose: #d18077;
+    --rose-tint: rgba(209, 128, 119, 0.16);
+  }
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes pulse-live {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.7);
+  }
+}
+.animate-pulse-live {
+  animation: pulse-live 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse-live {
+    animation: none;
+  }
+}

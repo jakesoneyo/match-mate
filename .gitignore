@@ -9,6 +9,7 @@ dist
 dist-ssr
 coverage
 *.local
+*.tsbuildinfo
 
 # Prisma generated client
 apps/api/src/generated/
