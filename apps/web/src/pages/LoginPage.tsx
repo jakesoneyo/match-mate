@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link, Navigate } from "react-router";
 import { CrestSvg } from "../components/CrestSvg";
+import { SocialLoginButtons } from "../components/SocialLoginButtons";
 import { DEMO_CREDENTIALS, useLogin } from "../hooks/useAuth";
 import { extractErrorMessage } from "../lib/api";
 import { useAuthStore } from "../stores/auth.store";
@@ -84,6 +85,10 @@ export function LoginPage() {
           또는
           <div className="h-px flex-1 bg-[var(--border)]" />
         </div>
+
+        <SocialLoginButtons intent="login" disabled={login.isPending} />
+
+        <div className="my-4 h-px bg-[var(--border)]" />
 
         <button
           type="button"

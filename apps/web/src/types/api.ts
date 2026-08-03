@@ -255,6 +255,19 @@ export interface FeedbackListResponse {
   items: FeedbackPost[];
 }
 
+export interface ChatMessage {
+  id: string;
+  author: { id: string; name: string };
+  content: string;
+  createdAt: string;
+}
+
+/** GET /teams/me/chat 응답 — items는 오래된→최신 순(chat.service.ts의 reverse() 참고) */
+export interface ChatMessagePage {
+  items: ChatMessage[];
+  nextCursor: string | null;
+}
+
 /** 표준화된 에러 응답 형태(API.md 2-1) */
 export interface ApiErrorBody {
   statusCode: number;

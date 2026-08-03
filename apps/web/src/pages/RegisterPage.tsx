@@ -1,6 +1,7 @@
 /** 회원가입 — 초대코드 합류 ↔ 새 팀 생성 토글(상호 배타, API.md 3장) */
 import { useState } from "react";
 import { Link, Navigate } from "react-router";
+import { SocialLoginButtons } from "../components/SocialLoginButtons";
 import { useRegister } from "../hooks/useAuth";
 import { extractErrorMessage } from "../lib/api";
 import { useAuthStore } from "../stores/auth.store";
@@ -121,6 +122,25 @@ export function RegisterPage() {
             {register.isPending ? "가입 중..." : "가입하기"}
           </button>
         </form>
+
+        <div className="my-4 flex items-center gap-2 text-[10px] text-[var(--text-faint)]">
+          <div className="h-px flex-1 bg-[var(--border)]" />
+          또는
+          <div className="h-px flex-1 bg-[var(--border)]" />
+        </div>
+
+        {/* 입력된 초대코드/팀 이름을 그대로 쿼리로 실어 보낸다 — 값이 없으면 버튼 비활성화 */}
+        <SocialLoginButtons
+          intent={mode === "JOIN" ? "join" : "create"}
+          inviteCode={inviteCode}
+          teamName={teamName}
+          disabled={
+            register.isPending ||
+            (mode === "JOIN"
+              ? inviteCode.length !== 8
+              : teamName.trim().length < 2)
+          }
+        />
 
         <p className="mt-5 text-center text-xs text-[var(--text-muted)]">
           이미 계정이 있으신가요?{" "}

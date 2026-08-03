@@ -18,14 +18,17 @@ import {
   type TeamsAssignedPayload,
 } from "@match-mate/shared";
 import type { QueryClient } from "@tanstack/react-query";
-import { refreshAccessToken } from "../lib/api";
-import { createMatchSocket } from "../lib/socket";
+import {
+  bindConnectionLifecycle,
+  createAuthenticatedSocket,
+  type ConnectionStatus,
+} from "../lib/socket";
 import { useAuthStore } from "../stores/auth.store";
 import { matchBoardKey } from "./useMatchBoard";
 import { TEAM_MEMBERS_KEY } from "./useTeamMembers";
 import type { AttendanceVoteRow, MatchBoard, TeamMember } from "../types/api";
 
-export type ConnectionStatus = "connecting" | "connected" | "disconnected";
+export type { ConnectionStatus };
 
 /**
  * `changed`(userId·status·guestCount)만으로 투표 행을 패치한다. 처음 투표하는 사람은
@@ -82,36 +85,18 @@ export function useMatchSocket(matchId: string | undefined) {
     if (!matchId || !accessToken) return;
 
     const queryKey = matchBoardKey(matchId);
-    const socket = createMatchSocket(accessToken);
-    let disposed = false;
+    const socket = createAuthenticatedSocket(accessToken);
+    const disposedRef = { current: false };
 
-    async function handleAuthFailure() {
-      if (refreshingRef.current || disposed) return;
-      refreshingRef.current = true;
-      try {
-        const newToken = await refreshAccessToken();
-        // 토큰이 바뀌면 이 effect가 재실행되어 새 소켓으로 교체된다(무한 재시도 없음, SC-19)
-        useAuthStore.getState().setAccessToken(newToken);
-      } catch {
-        useAuthStore.getState().clear();
-      } finally {
-        refreshingRef.current = false;
-      }
-    }
+    // 재연결/인증실패 배선(SC-19)은 useTeamChatSocket과 공유한다 — connect 자체(룸 조인·
+    // 캐시 무효화)는 도메인마다 달라 여기서 별도로 등록한다.
+    bindConnectionLifecycle(socket, setStatus, refreshingRef, disposedRef);
 
     socket.on("connect", () => {
       setStatus("connected");
       socket.emit(SOCKET_EVENTS.MATCH_JOIN, { matchId });
       // ⭐ SC-18의 전부: 재연결 시 DB 스냅샷으로 유실된 이벤트를 덮어쓴다
       void queryClient.invalidateQueries({ queryKey });
-    });
-
-    socket.on("disconnect", () => setStatus("disconnected"));
-
-    socket.on("connect_error", () => {
-      setStatus("disconnected");
-      // 미들웨어 인증 거부 시 socket.active === false — 무한 자동 재연결을 하지 않는다(SC-19)
-      if (socket.active === false) void handleAuthFailure();
     });
 
     socket.on(
@@ -272,7 +257,7 @@ export function useMatchSocket(matchId: string | undefined) {
     socket.connect();
 
     return () => {
-      disposed = true;
+      disposedRef.current = true;
       socket.emit(SOCKET_EVENTS.MATCH_LEAVE, { matchId });
       socket.removeAllListeners();
       socket.disconnect();
