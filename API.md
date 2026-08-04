@@ -44,6 +44,9 @@
 | GET      | `/matches/:id/mom`                          |  🔒  | 진행률 또는 개봉 결과                                              |
 | GET      | `/rankings/mom`                             |  🔒  | 월간 MOM 랭킹                                                      |
 | GET      | `/rankings/attendance`                      |  🔒  | 기간별 출석률 랭킹                                                 |
+| GET      | `/rankings/attendance-grid`                 |  🔒  | 출석 현황 그리드(연도×멤버, F1 데이터 집계, 새 쓰기 없음)          |
+| GET      | `/teams/me/dues`                            |  🔒  | 회비 납부 현황 그리드(연도×멤버, F8)                               |
+| PUT      | `/teams/me/dues/:userId/:yearMonth`         |  🛡   | 회비 납부 토글(F8, ADMIN)                                          |
 | GET      | `/feedback`                                 |  🔒  | 피드백 목록(상태 필터·페이지네이션)                                |
 | POST     | `/feedback`                                 |  🔒  | 피드백 작성                                                        |
 | PATCH    | `/feedback/:id/status`                      |  🛡   | 상태 변경                                                          |
@@ -264,6 +267,7 @@ GET /auth/oauth/google?intent=login   // 이미 연동된 계정의 재로그인
     "venueAddress": "...",
   },
   "lateGraceMinutes": 10,
+  "monthlyDuesAmount": 30000,
 }
 ```
 
@@ -305,10 +309,63 @@ GET /auth/oauth/google?intent=login   // 이미 연동된 계정의 재로그인
 ### `PATCH /teams/me/members/:userId` 🛡
 
 ```jsonc
-{ "rating": "A", "position": "FIXO", "role": "ADMIN" } // 전부 optional
+{
+  "rating": "A",
+  "position": "FIXO",
+  "role": "ADMIN",
+  "duesOverrideAmount": 15000,
+} // 전부 optional
 ```
 
 - **본인의 `role`을 MEMBER로 내릴 수 없다**(팀에 ADMIN이 0명이 되는 상황 차단) → 422 `LAST_ADMIN`.
+- `duesOverrideAmount: null`로 보내면 예외 해제(팀 기본액 적용으로 복귀).
+
+### `GET /rankings/attendance-grid?year=2026` 🔒
+
+```jsonc
+{
+  "matches": [{ "id": "uuid", "kickoffAt": "2026-01-07T11:00:00Z" } /* ... */],
+  "members": [
+    {
+      "user": { "id": "uuid", "name": "손영부" },
+      "checkedMatchIds": ["uuid", "uuid"],
+      "total": 28,
+    },
+  ],
+}
+```
+
+- `AttendanceCheck`(F1-5, 실제 체크인)를 연도 단위로 집계만 한다 — 새 쓰기 액션 없음, 조회 전용.
+- 프론트는 `checkedMatchIds.includes(match.id)`로 셀을 O/X로 그린다(팀이 쓰던 구글시트의 1/0 표와 동일 구조).
+
+### `GET /teams/me/dues?year=2026` 🔒
+
+```jsonc
+{
+  "year": 2026,
+  "monthlyAmount": 30000,
+  "members": [
+    {
+      "user": { "id": "uuid", "name": "손영부" },
+      "overrideAmount": 15000, // null이면 팀 기본액
+      "payments": {
+        "2026-01": { "amount": 15000, "paidAt": "..." },
+        "2026-02": null /* ... 12개월 */,
+      },
+      "totalPaid": 15000,
+    },
+  ],
+}
+```
+
+### `PUT /teams/me/dues/:userId/:yearMonth` 🛡
+
+```jsonc
+{ "paid": true, "amount": 15000 } // amount 생략 시 duesOverrideAmount → Team.monthlyDuesAmount 순으로 채움
+```
+
+- `paid: false` → 해당 `(teamId, userId, yearMonth)` 행 삭제(멱등, 없어도 200).
+- `paid: true` → upsert. amount 없이 재호출해도 기존 값 유지(덮어쓰지 않음).
 - 다른 팀의 `userId`면 **404**.
 
 ---
