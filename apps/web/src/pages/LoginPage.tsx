@@ -1,7 +1,6 @@
 /** 로그인 화면 — MATCH MATE가 주인공(공유 진입점, DESIGN.md 브랜딩 구조) + 데모 로그인 버튼 */
 import { useState } from "react";
 import { Link, Navigate } from "react-router";
-import { CrestSvg } from "../components/CrestSvg";
 import { SocialLoginButtons } from "../components/SocialLoginButtons";
 import { DEMO_CREDENTIALS, useLogin } from "../hooks/useAuth";
 import { extractErrorMessage } from "../lib/api";
@@ -22,22 +21,17 @@ export function LoginPage() {
 
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-[var(--bg)] px-4 py-10">
-      <div className="mb-6 flex flex-col items-center gap-2 text-center">
-        <div className="mb-1 flex items-center gap-1.5 text-sm font-bold tracking-wide text-[var(--text)]">
-          <img
-            src="/logo.svg"
-            alt=""
-            className="h-5 w-5 rounded-md"
-            aria-hidden
-          />
-          MATCH MATE
-        </div>
-        <CrestSvg size={56} />
-        <p className="text-xs text-[var(--text-faint)]">
-          풋살팀 운영을 위한 워크스페이스
+      <div className="relative mb-5 inline-block">
+        <img src="/logo-transparent.svg" alt="MATCH MATE" className="h-24" />
+        {/* 공(아이콘) 부분이 대략 왼쪽 35%를 차지해서, 문구는 워드마크 "MATCH MATE"의
+            시작 지점에 왼쪽 정렬로 맞춘다(가운데 정렬 대신 한쪽 끝 기준으로 통일) */}
+        <p
+          className="absolute text-left text-xs text-[var(--text-faint)]"
+          style={{ left: "35%", top: "calc(100% - 6px)" }}
+        >
+          팀을 위한 올인원 매니저
         </p>
       </div>
-
       <div className="w-full max-w-sm rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 shadow-sm">
         <h1 className="mb-4 text-lg font-bold">로그인</h1>
 
