@@ -1,42 +1,23 @@
 /**
- * 앱 루트 — QueryClientProvider + 부팅 시 세션 복원(useAuthBootstrap) + 화면 전환(nav.store).
- * 이번 라운드 스코프: 로그인/회원가입 ↔ 대시보드 ↔ 매치 상세 4개 화면만(PLAN 덩어리 H Part 2).
+ * 앱 루트 — QueryClientProvider + 부팅 시 세션 복원(useAuthBootstrap) + 인증 여부에 따른
+ * 네비게이터 스위칭(웹의 `ProtectedRoute`와 동일 개념). 화면이 6개 탭 + 매치 상세로 늘어나
+ * 임시 zustand 라우팅(nav.store)을 정식 네비게이션(@react-navigation)으로 교체했다.
  */
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
-import {
-  ActivityIndicator,
-  SafeAreaView,
-  StyleSheet,
-  View,
-} from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { NavigationContainer } from "@react-navigation/native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { queryClient } from "./src/lib/queryClient";
 import { useAuthBootstrap } from "./src/hooks/useAuth";
 import { useAuthStore } from "./src/stores/auth.store";
-import { useNavStore } from "./src/stores/nav.store";
-import { LoginScreen } from "./src/screens/LoginScreen";
-import { RegisterScreen } from "./src/screens/RegisterScreen";
-import { DashboardScreen } from "./src/screens/DashboardScreen";
-import { MatchDetailScreen } from "./src/screens/MatchDetailScreen";
+import { AuthNavigator } from "./src/navigation/AuthNavigator";
+import { RootNavigator } from "./src/navigation/RootNavigator";
 
-function RootNavigator() {
+function AppSwitcher() {
   useAuthBootstrap();
   const accessToken = useAuthStore((s) => s.accessToken);
   const isBootstrapping = useAuthStore((s) => s.isBootstrapping);
-  const screen = useNavStore((s) => s.screen);
-  const go = useNavStore((s) => s.go);
-
-  // 로그인 화면 상태가 남아 있는 채로 accessToken이 확정되면(부팅 복원·소셜 로그인 등) 대시보드로
-  // 되돌린다 — 렌더 도중 다른 스토어를 갱신하면 안 되므로(React 경고) 이펙트에서 처리한다.
-  useEffect(() => {
-    if (
-      accessToken &&
-      (screen.name === "login" || screen.name === "register")
-    ) {
-      go({ name: "dashboard" });
-    }
-  }, [accessToken, screen.name, go]);
 
   if (isBootstrapping) {
     return (
@@ -46,33 +27,29 @@ function RootNavigator() {
     );
   }
 
-  // 세션이 없으면 로그인/회원가입만 보여준다 — 대시보드/매치 상세로 남아 있던 화면 상태는 무시
-  if (!accessToken) {
-    return screen.name === "register" ? <RegisterScreen /> : <LoginScreen />;
-  }
-
-  if (screen.name === "matchDetail") {
-    return <MatchDetailScreen matchId={screen.matchId} />;
-  }
-  if (screen.name !== "dashboard") {
-    // 위 이펙트가 다음 커밋에서 'dashboard'로 되돌릴 때까지의 과도 상태 — 아무것도 그리지 않는다
-    return null;
-  }
-  return <DashboardScreen />;
+  // 인증 여부에 따라 네비게이터 자체를 스위칭한다 — accessToken이 채워지면(로그인/가입/
+  // OAuth/부팅 복원 어느 경로든) 자동으로 탭 네비게이터로 전환된다.
+  return accessToken ? <RootNavigator /> : <AuthNavigator />;
 }
 
 export default function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <SafeAreaView style={styles.safeArea}>
-        <StatusBar style="auto" />
-        <RootNavigator />
-      </SafeAreaView>
-    </QueryClientProvider>
+    <SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <NavigationContainer>
+          <StatusBar style="auto" />
+          <AppSwitcher />
+        </NavigationContainer>
+      </QueryClientProvider>
+    </SafeAreaProvider>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: "#F7F7F5" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#F7F7F5",
+  },
 });

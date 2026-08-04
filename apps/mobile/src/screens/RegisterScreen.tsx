@@ -9,10 +9,11 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useNavigation, type NavigationProp } from "@react-navigation/native";
 import { useRegister } from "../hooks/useAuth";
 import { OAUTH_ERROR_MESSAGES, startOAuthLogin } from "../hooks/useOAuth";
 import { extractErrorMessage } from "../lib/api";
-import { useNavStore } from "../stores/nav.store";
+import type { AuthStackParamList } from "../navigation/types";
 
 type Mode = "JOIN" | "CREATE";
 
@@ -23,7 +24,7 @@ const PROVIDERS = [
 ] as const;
 
 export function RegisterScreen() {
-  const go = useNavStore((s) => s.go);
+  const navigation = useNavigation<NavigationProp<AuthStackParamList>>();
   const [mode, setMode] = useState<Mode>("JOIN");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,16 +35,15 @@ export function RegisterScreen() {
   const [oauthLoading, setOauthLoading] = useState<string | null>(null);
   const register = useRegister();
 
+  // 가입 성공 후 화면 전환은 필요 없다 — accessToken이 채워지면 App 루트가 자동으로
+  // 인증 스택(탭 네비게이터)으로 스위칭한다.
   function handleSubmit() {
-    register.mutate(
-      {
-        email,
-        password,
-        name,
-        ...(mode === "JOIN" ? { inviteCode } : { teamName }),
-      },
-      { onSuccess: () => go({ name: "dashboard" }) },
-    );
+    register.mutate({
+      email,
+      password,
+      name,
+      ...(mode === "JOIN" ? { inviteCode } : { teamName }),
+    });
   }
 
   const socialDisabled =
@@ -60,9 +60,7 @@ export function RegisterScreen() {
         inviteCode,
         teamName,
       });
-      if (result.status === "success") {
-        go({ name: "dashboard" });
-      } else if (result.status === "error") {
+      if (result.status === "error") {
         setOauthError(
           OAUTH_ERROR_MESSAGES[result.code] ?? "회원가입에 실패했습니다.",
         );
@@ -169,7 +167,7 @@ export function RegisterScreen() {
           </Pressable>
         ))}
 
-        <Pressable onPress={() => go({ name: "login" })}>
+        <Pressable onPress={() => navigation.navigate("Login")}>
           <Text style={styles.linkText}>이미 계정이 있으신가요? 로그인</Text>
         </Pressable>
       </View>

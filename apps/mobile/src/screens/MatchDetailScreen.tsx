@@ -15,6 +15,7 @@ import {
   Text,
   View,
 } from "react-native";
+import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { VoteStatus } from "@match-mate/shared";
 import { useCheckin, useVote } from "../hooks/useAttendance";
 import { useMatchBoard } from "../hooks/useMatchBoard";
@@ -26,15 +27,17 @@ import {
   MATCH_STATUS_LABEL,
   VOTE_STATUS_LABEL,
 } from "../lib/format";
-import { useNavStore } from "../stores/nav.store";
+import type { RootStackParamList } from "../navigation/types";
 import type { MatchBoard } from "../types/api";
 
 const VOTE_OPTIONS: VoteStatus[] = ["GOING", "UNDECIDED", "NOT_GOING"];
 
-export function MatchDetailScreen({ matchId }: { matchId: string }) {
+type Props = NativeStackScreenProps<RootStackParamList, "MatchDetail">;
+
+export function MatchDetailScreen({ route }: Props) {
+  const { matchId } = route.params;
   const { data: board, isLoading, isError } = useMatchBoard(matchId);
   const status = useMatchSocket(matchId);
-  const go = useNavStore((s) => s.go);
 
   if (isLoading) {
     return (
@@ -53,10 +56,6 @@ export function MatchDetailScreen({ matchId }: { matchId: string }) {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
-      <Pressable onPress={() => go({ name: "dashboard" })}>
-        <Text style={styles.backLink}>← 대시보드</Text>
-      </Pressable>
-
       <View style={styles.headerCard}>
         <Text style={styles.headerTitle}>
           {formatKickoff(board.match.kickoffAt)} 킥오프
@@ -407,12 +406,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#F7F7F5",
-  },
-  backLink: {
-    fontSize: 12,
-    color: "#2563EB",
-    fontWeight: "600",
-    marginBottom: 8,
   },
   headerCard: {
     borderWidth: 1,

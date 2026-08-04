@@ -1,10 +1,10 @@
 /**
- * 서버 응답 형태(API.md 3~9장) — `apps/web/src/types/api.ts`와 동일 계약을 RN에서도
+ * 서버 응답 형태(API.md 3~11장) — `apps/web/src/types/api.ts`와 동일 계약을 RN에서도
  * 손으로 옮겨 쓴다(응답 DTO는 서버가 Zod로 내보내지 않아 프론트마다 각자 선언해야 한다).
- * 이번 라운드 스코프(인증·대시보드·매치 상세)에 필요한 타입만 옮긴다.
  */
 import type {
   CheckinSource,
+  FeedbackStatus,
   GameWinner,
   MatchStatus,
   MomStatus,
@@ -192,6 +192,81 @@ export interface MatchBoard {
   teamSplit: TeamSplitSection | null;
   bracket: BracketSection;
   mom: MomSection;
+}
+
+export interface MomRankingItem {
+  rank: number;
+  user: { id: string; name: string };
+  momCount: number;
+}
+
+export interface AttendanceRankingItem {
+  rank: number;
+  user: { id: string; name: string };
+  attended: number;
+  opportunities: number;
+  rate: number;
+  lateCount: number;
+}
+
+export interface FeedbackPost {
+  id: string;
+  title: string;
+  content: string;
+  status: FeedbackStatus;
+  author: { id: string; name: string };
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** count 쿼리가 없다(DATA-MODEL 4-3) — 다음 페이지 존재 여부는 items.length === limit로 추정 */
+export interface FeedbackListResponse {
+  items: FeedbackPost[];
+}
+
+export interface ChatMessage {
+  id: string;
+  author: { id: string; name: string };
+  content: string;
+  createdAt: string;
+}
+
+/** GET /teams/me/chat 응답 — items는 오래된→최신 순 */
+export interface ChatMessagePage {
+  items: ChatMessage[];
+  nextCursor: string | null;
+}
+
+export interface JerseyBrief {
+  squad: Squad;
+  label: string;
+  colorHex: string;
+}
+
+export interface TeamSettings {
+  id: string;
+  name: string;
+  isDemo: boolean;
+  regular: {
+    weekday: number;
+    time: string;
+    venueName: string | null;
+    venueAddress: string | null;
+  } | null;
+  timezone: string;
+  lateGraceMinutes: number;
+  jerseys: JerseyBrief[];
+  inviteCode: string | null;
+}
+
+export interface TeamMember {
+  id: string;
+  name: string;
+  role: Role;
+  rating: Rating;
+  position: Position;
+  recent: { attendanceRate: number; winRate: number; games: number };
+  momCount: number;
 }
 
 /** 표준화된 에러 응답 형태(API.md 2-1) */

@@ -9,10 +9,11 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { useNavigation, type NavigationProp } from "@react-navigation/native";
 import { DEMO_CREDENTIALS, useLogin } from "../hooks/useAuth";
 import { OAUTH_ERROR_MESSAGES, startOAuthLogin } from "../hooks/useOAuth";
 import { extractErrorMessage } from "../lib/api";
-import { useNavStore } from "../stores/nav.store";
+import type { AuthStackParamList } from "../navigation/types";
 
 const PROVIDERS = [
   { id: "google", label: "Google로 계속하기" },
@@ -21,24 +22,21 @@ const PROVIDERS = [
 ] as const;
 
 export function LoginScreen() {
-  const go = useNavStore((s) => s.go);
+  const navigation = useNavigation<NavigationProp<AuthStackParamList>>();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [oauthLoading, setOauthLoading] = useState<string | null>(null);
   const login = useLogin();
 
+  // 로그인 성공 후 화면 전환은 필요 없다 — accessToken이 채워지면 App 루트가
+  // 자동으로 인증 스택(탭 네비게이터)으로 스위칭한다(웹의 ProtectedRoute와 동일 취지).
   function handleSubmit() {
-    login.mutate(
-      { email, password },
-      { onSuccess: () => go({ name: "dashboard" }) },
-    );
+    login.mutate({ email, password });
   }
 
   function handleDemoLogin() {
-    login.mutate(DEMO_CREDENTIALS, {
-      onSuccess: () => go({ name: "dashboard" }),
-    });
+    login.mutate(DEMO_CREDENTIALS);
   }
 
   async function handleOAuth(provider: (typeof PROVIDERS)[number]["id"]) {
@@ -46,9 +44,7 @@ export function LoginScreen() {
     setOauthLoading(provider);
     try {
       const result = await startOAuthLogin({ provider, intent: "login" });
-      if (result.status === "success") {
-        go({ name: "dashboard" });
-      } else if (result.status === "error") {
+      if (result.status === "error") {
         setOauthError(
           OAUTH_ERROR_MESSAGES[result.code] ?? "로그인에 실패했습니다.",
         );
@@ -132,7 +128,7 @@ export function LoginScreen() {
           회원가입 없이 체험해 볼 수 있습니다.
         </Text>
 
-        <Pressable onPress={() => go({ name: "register" })}>
+        <Pressable onPress={() => navigation.navigate("Register")}>
           <Text style={styles.linkText}>팀이 있으신가요? 회원가입</Text>
         </Pressable>
       </View>
