@@ -1,9 +1,11 @@
 /**
- * 팀관리 + 마이페이지(웹 `TeamSettingsPage.tsx` + `MyPage.tsx`를 한 탭에 합침 — 하단 탭을
- * 6개로 맞추기 위한 구성, 코디네이터 지시 참고). 조회는 전원 가능, 편집 컨트롤은 ADMIN만.
- * 색상 입력·select 드롭다운은 새 라이브러리 없이 텍스트 입력/칩으로 대체한다(ponytail).
+ * 팀관리 화면 — 상단 서브탭 C안(아이콘 카드형)으로 마이페이지/팀 설정/멤버 관리 3개 뷰를
+ * 전환한다(로컬 `useState`, 화면 내부 전환이라 별도 네비게이터는 불필요). 로그아웃은
+ * 마이페이지 서브탭에만 노출한다 — 팀 설정·멤버 관리에는 보이지 않는다(코디네이터 지시).
+ * 조회는 전원 가능, 편집 컨트롤은 ADMIN만. 색상 입력·select 드롭다운은 새 라이브러리
+ * 없이 텍스트 입력/칩으로 대체한다(ponytail).
  */
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -15,6 +17,7 @@ import {
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { Position, Rating, Role } from "@match-mate/shared";
+import { GearIcon, PeopleIcon, type IconProps } from "../components/icons";
 import { useLogout, useMe } from "../hooks/useAuth";
 import {
   useRegenerateInviteCode,
@@ -32,51 +35,99 @@ const WEEKDAY_LABEL = ["일", "월", "화", "수", "목", "금", "토"];
 const RATINGS: Rating[] = ["S", "A", "B", "C"];
 const POSITIONS: Position[] = ["GOLEIRO", "FIXO", "ALA", "PIVO"];
 
+type SubTab = "MY" | "SETTINGS" | "MEMBERS";
+
+const SUB_TABS: {
+  key: SubTab;
+  label: string;
+  icon: (p: IconProps) => ReactElement;
+}[] = [
+  { key: "MY", label: "마이페이지", icon: PeopleIcon },
+  { key: "SETTINGS", label: "팀 설정", icon: GearIcon },
+  { key: "MEMBERS", label: "멤버 관리", icon: PeopleIcon },
+];
+
 export function TeamScreen() {
+  const [tab, setTab] = useState<SubTab>("MY");
   const isAdmin = useAuthStore((s) => s.user?.role === "ADMIN");
   const { data: me } = useMe();
-  const logout = useLogout();
   const { data: settings, isLoading } = useTeamSettings();
   const { data: membersData } = useTeamMembers();
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.container}>
-      {me && (
-        <View style={styles.card}>
-          <Text style={styles.profileName}>{me.user.name}</Text>
-          <Text style={styles.profileEmail}>{me.user.email}</Text>
-          <View style={{ marginTop: 10 }}>
-            <ProfileRow label="레이팅" value={me.user.rating} />
-            <ProfileRow
-              label="포지션"
-              value={POSITION_LABEL[me.user.position]}
-            />
-            <ProfileRow
-              label="역할"
-              value={me.user.role === "ADMIN" ? "관리자" : "멤버"}
-            />
-            <ProfileRow label="소속 팀" value={me.team.name} last />
-          </View>
-          <Pressable
-            style={styles.logoutButton}
-            onPress={() => logout.mutate()}
-          >
-            <Text style={styles.logoutButtonText}>로그아웃</Text>
-          </Pressable>
-        </View>
-      )}
+    <View style={styles.screen}>
+      <View style={styles.subTabRow}>
+        {SUB_TABS.map(({ key, label, icon: Icon }) => {
+          const active = tab === key;
+          return (
+            <Pressable
+              key={key}
+              style={[styles.subTabCard, active && styles.subTabCardActive]}
+              onPress={() => setTab(key)}
+            >
+              <Icon color={active ? "#2f7a4f" : "#8A8A8A"} size={20} />
+              <Text
+                style={[styles.subTabLabel, active && styles.subTabLabelActive]}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
-      {isLoading || !settings ? (
-        <ActivityIndicator style={{ marginTop: 16 }} />
-      ) : (
-        <>
-          <InviteCodeCard inviteCode={settings.inviteCode} isAdmin={isAdmin} />
-          <TeamInfoCard settings={settings} isAdmin={isAdmin} />
-          <JerseysCard jerseys={settings.jerseys} isAdmin={isAdmin} />
+      <ScrollView
+        style={styles.screen}
+        contentContainerStyle={styles.container}
+      >
+        {tab === "MY" && me && <MyPageView me={me} />}
+
+        {tab === "SETTINGS" &&
+          (isLoading || !settings ? (
+            <ActivityIndicator style={{ marginTop: 16 }} />
+          ) : (
+            <>
+              <InviteCodeCard
+                inviteCode={settings.inviteCode}
+                isAdmin={isAdmin}
+              />
+              <TeamInfoCard settings={settings} isAdmin={isAdmin} />
+              <JerseysCard jerseys={settings.jerseys} isAdmin={isAdmin} />
+            </>
+          ))}
+
+        {tab === "MEMBERS" && (
           <MembersCard members={membersData?.members ?? []} isAdmin={isAdmin} />
-        </>
-      )}
-    </ScrollView>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+function MyPageView({
+  me,
+}: {
+  me: NonNullable<ReturnType<typeof useMe>["data"]>;
+}) {
+  const logout = useLogout();
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.profileName}>{me.user.name}</Text>
+      <Text style={styles.profileEmail}>{me.user.email}</Text>
+      <View style={{ marginTop: 10 }}>
+        <ProfileRow label="레이팅" value={me.user.rating} />
+        <ProfileRow label="포지션" value={POSITION_LABEL[me.user.position]} />
+        <ProfileRow
+          label="역할"
+          value={me.user.role === "ADMIN" ? "관리자" : "멤버"}
+        />
+        <ProfileRow label="소속 팀" value={me.team.name} last />
+      </View>
+      <Pressable style={styles.logoutButton} onPress={() => logout.mutate()}>
+        <Text style={styles.logoutButtonText}>로그아웃</Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -427,6 +478,30 @@ function LabeledInput({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#F7F7F5" },
   container: { padding: 16, gap: 12 },
+  subTabRow: {
+    flexDirection: "row",
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 4,
+    backgroundColor: "#F7F7F5",
+  },
+  subTabCard: {
+    flex: 1,
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 10,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "#E5E5E0",
+    backgroundColor: "#fff",
+  },
+  subTabCardActive: {
+    borderColor: "#2f7a4f",
+    backgroundColor: "#e3efe6",
+  },
+  subTabLabel: { fontSize: 11, fontWeight: "700", color: "#8A8A8A" },
+  subTabLabelActive: { color: "#2f7a4f" },
   card: {
     borderWidth: 1,
     borderColor: "#E5E5E0",
