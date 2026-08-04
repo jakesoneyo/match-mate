@@ -1,12 +1,63 @@
-/** 랭킹 페이지(PLAN D-5) — 월간 MOM 랭킹 · 기간별 출석률 랭킹 */
-import { useMomRanking, useAttendanceRanking } from "../hooks/useRankings";
+/** 랭킹 페이지(PLAN D-5) — 월간 MOM 랭킹 · 기간별 출석률 랭킹 · 출석 현황 그리드(F8-e) 토글 */
+import { useState } from "react";
+import {
+  useAttendanceGrid,
+  useAttendanceRanking,
+  useMomRanking,
+} from "../hooks/useRankings";
+
+type View = "ranking" | "grid";
 
 export function RankingsPage() {
+  const [view, setView] = useState<View>("ranking");
+
+  return (
+    <div className="space-y-5">
+      <div className="flex gap-2 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-1.5">
+        <ViewToggleButton
+          label="랭킹"
+          active={view === "ranking"}
+          onClick={() => setView("ranking")}
+        />
+        <ViewToggleButton
+          label="출석표"
+          active={view === "grid"}
+          onClick={() => setView("grid")}
+        />
+      </div>
+      {view === "ranking" ? <RankingLists /> : <AttendanceGridView />}
+    </div>
+  );
+}
+
+function ViewToggleButton({
+  label,
+  active,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex-1 rounded-xl py-2 text-sm font-bold transition ${
+        active ? "bg-[var(--accent)] text-white" : "text-[var(--text-muted)]"
+      }`}
+    >
+      {label}
+    </button>
+  );
+}
+
+function RankingLists() {
   const mom = useMomRanking();
   const attendance = useAttendanceRanking();
 
   return (
-    <div className="space-y-5">
+    <>
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
         <h2 className="mb-3 text-base font-bold">
           월간 MOM 랭킹 {mom.data ? `(${mom.data.month})` : ""}
@@ -61,6 +112,100 @@ export function RankingsPage() {
           ))}
         </ul>
       </section>
-    </div>
+    </>
+  );
+}
+
+/**
+ * 출석 현황 그리드(F8-e) — 팀이 실제 쓰던 구글시트(이름×날짜 1/0 표)를 그대로 옮긴다.
+ * 조회 전용이라 셀 클릭이 없다 — 체크인 자체는 매치 상세 화면에서 이미 한다(F1-5).
+ */
+function AttendanceGridView() {
+  const [year, setYear] = useState(new Date().getFullYear());
+  const { data, isLoading } = useAttendanceGrid(year);
+
+  return (
+    <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-base font-bold">출석 현황표</h2>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label="이전 연도"
+            onClick={() => setYear((y) => y - 1)}
+            className="rounded-lg bg-[var(--surface-2)] px-2 py-1 text-xs font-bold"
+          >
+            ◀
+          </button>
+          <span className="text-sm font-bold tabular-nums">{year}</span>
+          <button
+            type="button"
+            aria-label="다음 연도"
+            onClick={() => setYear((y) => y + 1)}
+            className="rounded-lg bg-[var(--surface-2)] px-2 py-1 text-xs font-bold"
+          >
+            ▶
+          </button>
+        </div>
+      </div>
+
+      {isLoading || !data ? (
+        <p className="text-sm text-[var(--text-faint)]">불러오는 중...</p>
+      ) : data.matches.length === 0 ? (
+        <p className="text-sm text-[var(--text-faint)]">
+          이 해에는 매치 기록이 없습니다.
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] border-collapse text-xs">
+            <thead>
+              <tr className="text-[var(--text-faint)]">
+                <th className="sticky left-0 bg-[var(--surface)] px-2 py-1.5 text-left">
+                  이름
+                </th>
+                {data.matches.map((m) => (
+                  <th
+                    key={m.id}
+                    className="px-1.5 py-1.5 text-center font-semibold whitespace-nowrap"
+                  >
+                    {new Date(m.kickoffAt).getMonth() + 1}/
+                    {new Date(m.kickoffAt).getDate()}
+                  </th>
+                ))}
+                <th className="px-2 py-1.5 text-right font-semibold">합계</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.members.map((m) => (
+                <tr key={m.user.id} className="border-t border-[var(--border)]">
+                  <td className="sticky left-0 bg-[var(--surface)] px-2 py-1.5 font-bold whitespace-nowrap">
+                    {m.user.name}
+                  </td>
+                  {data.matches.map((match) => {
+                    const checked = m.checkedMatchIds.includes(match.id);
+                    return (
+                      <td key={match.id} className="px-1.5 py-1.5 text-center">
+                        <span
+                          className={
+                            checked
+                              ? "font-bold text-[var(--accent)]"
+                              : "text-[var(--text-faint)]"
+                          }
+                        >
+                          {checked ? "O" : "X"}
+                        </span>
+                      </td>
+                    );
+                  })}
+                  <td className="px-2 py-1.5 text-right font-bold tabular-nums">
+                    {m.total}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

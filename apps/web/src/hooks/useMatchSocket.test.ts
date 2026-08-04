@@ -47,6 +47,7 @@ describe("applyAttendanceChanged", () => {
         role: "MEMBER",
         rating: "B",
         position: "PIVO",
+        duesOverrideAmount: null,
         recent: { attendanceRate: 0.5, winRate: 0.5, games: 4 },
         momCount: 0,
       },

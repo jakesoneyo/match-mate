@@ -61,6 +61,7 @@ export interface TeamSettings {
   } | null;
   timezone: string;
   lateGraceMinutes: number;
+  monthlyDuesAmount: number;
   jerseys: JerseyBrief[];
   inviteCode: string | null;
 }
@@ -71,8 +72,33 @@ export interface TeamMember {
   role: Role;
   rating: Rating;
   position: Position;
+  duesOverrideAmount: number | null;
   recent: { attendanceRate: number; winRate: number; games: number };
   momCount: number;
+}
+
+/** F8 — 회비 장부 연도 그리드(`GET /teams/me/dues`) */
+export interface DuesGridMember {
+  user: { id: string; name: string };
+  overrideAmount: number | null;
+  payments: Record<string, { amount: number; paidAt: string } | null>;
+  totalPaid: number;
+}
+
+export interface DuesGrid {
+  year: number;
+  monthlyAmount: number;
+  members: DuesGridMember[];
+}
+
+/** F8-e — 출석 현황 그리드(`GET /rankings/attendance-grid`) */
+export interface AttendanceGrid {
+  matches: Array<{ id: string; kickoffAt: string }>;
+  members: Array<{
+    user: { id: string; name: string };
+    checkedMatchIds: string[];
+    total: number;
+  }>;
 }
 
 export interface MatchCounts {
