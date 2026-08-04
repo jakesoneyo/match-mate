@@ -98,6 +98,9 @@ model Team {
   /// 지각 유예(분). 판정 결과는 체크 행에 확정 저장되므로 이 값을 바꿔도 과거는 불변
   lateGraceMinutes Int @default(5)
 
+  /// F8 — 월 회비 기본액(원). 개인 예외는 User.duesOverrideAmount
+  monthlyDuesAmount Int @default(30000)
+
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
   users        User[]
@@ -107,6 +110,7 @@ model Team {
   momAwards    MomAward[]
   appFeedbacks AppFeedback[]
   chatMessages ChatMessage[]
+  duesPayments DuesPayment[]
 
   @@map("teams")
 }
@@ -138,6 +142,8 @@ model User {
   rating       Rating   @default(B)
   position     Position @default(ALA)
   joinedAt     DateTime @default(now()) @db.Timestamptz(3)
+  /// F8 — 개인별 회비 예외액(임원진 할인 등). null이면 Team.monthlyDuesAmount 적용
+  duesOverrideAmount Int?
 
   team          Team              @relation(fields: [teamId], references: [id], onDelete: Cascade)
   refreshTokens RefreshToken[]
@@ -152,6 +158,7 @@ model User {
   appFeedbacks  AppFeedback[]
   oauthAccounts OAuthAccount[]
   chatMessages  ChatMessage[]
+  duesPayments  DuesPayment[]
 
   @@index([teamId, role])
   @@index([teamId, position])
@@ -427,4 +434,22 @@ model ChatMessage {
 
   @@index([teamId, createdAt(sort: Desc)])
   @@map("chat_messages")
+}
+
+// ─────────────────────────── dues (F8) ───────────────────────────
+/// F8 — 월별 회비 납부 기록. 행 존재 = 납부, 체크 해제 시 행 삭제(별도 boolean 없음)
+model DuesPayment {
+  id        String   @id @default(uuid()) @db.Uuid
+  teamId    String   @db.Uuid
+  userId    String   @db.Uuid
+  yearMonth String   @db.VarChar(7) // "2026-08"
+  amount    Int
+  paidAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId, yearMonth])
+  @@index([teamId, yearMonth])
+  @@map("dues_payments")
 }

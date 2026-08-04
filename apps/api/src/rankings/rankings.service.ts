@@ -83,4 +83,54 @@ export class RankingsService {
 
     return { items };
   }
+
+  /**
+   * F8-e — 출석 현황 그리드(연도×멤버). 팀이 실제 쓰던 구글시트의 "이름×날짜 1/0 표"를
+   * `AttendanceCheck`(F1-5, 실제 체크인) 집계로 대체한다 — 새 쓰기 액션 없음, 조회 전용.
+   * year 생략 시 이번 해(UTC 기준)를 쓴다.
+   */
+  async attendanceGrid(teamId: string, year?: number) {
+    const y = year ?? new Date().getUTCFullYear();
+    const from = new Date(Date.UTC(y, 0, 1));
+    const to = new Date(Date.UTC(y + 1, 0, 1));
+
+    const [matches, members] = await Promise.all([
+      this.prisma.match.findMany({
+        where: { teamId, kickoffAt: { gte: from, lt: to } },
+        select: { id: true, kickoffAt: true },
+        orderBy: { kickoffAt: 'asc' },
+      }),
+      this.prisma.user.findMany({
+        where: { teamId },
+        select: { id: true, name: true },
+        orderBy: { joinedAt: 'asc' },
+      }),
+    ]);
+
+    const checks = await this.prisma.attendanceCheck.findMany({
+      where: { matchId: { in: matches.map((m) => m.id) } },
+      select: { matchId: true, userId: true },
+    });
+    const checkedByUser = new Map<string, Set<string>>();
+    for (const c of checks) {
+      const set = checkedByUser.get(c.userId) ?? new Set<string>();
+      set.add(c.matchId);
+      checkedByUser.set(c.userId, set);
+    }
+
+    return {
+      matches: matches.map((m) => ({
+        id: m.id,
+        kickoffAt: m.kickoffAt.toISOString(),
+      })),
+      members: members.map((u) => {
+        const checkedSet = checkedByUser.get(u.id) ?? new Set<string>();
+        return {
+          user: { id: u.id, name: u.name },
+          checkedMatchIds: [...checkedSet],
+          total: checkedSet.size,
+        };
+      }),
+    };
+  }
 }

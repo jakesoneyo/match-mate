@@ -210,6 +210,7 @@ async function main() {
     await seedUpcomingMatch(prisma, team, allPlayers);
     await seedNextWeekMatch(prisma, team);
     await seedFeedback(prisma, team, admin.id);
+    await seedDues(prisma, team, allPlayers);
 
     console.log('[seed] 완료 — admin/admin으로 로그인해 확인하세요.');
   } finally {
@@ -469,6 +470,43 @@ async function seedFeedback(
         status: 'DONE',
       },
     ],
+  });
+}
+
+/**
+ * F8 데모 — 최근 3개월치 회비 납부를 admin 포함 5명분 채운다(빈 그리드로 안 보이게).
+ * 두 번째 팀원(데모01)은 임원진 할인 예외액(1.5만원)을 부여해 F8-2도 화면에서 확인되게 한다.
+ */
+async function seedDues(
+  prisma: PrismaClient,
+  team: { id: string },
+  allPlayers: Array<{ id: string }>,
+) {
+  console.log('[seed] 회비 납부 샘플 생성 중...');
+  const now = new Date();
+  const recentMonths = Array.from({ length: 3 }, (_, i) => {
+    const d = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1),
+    );
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  });
+
+  const secondMember = allPlayers[1];
+  await prisma.user.update({
+    where: { id: secondMember.id },
+    data: { duesOverrideAmount: 15000 },
+  });
+
+  const payers = allPlayers.slice(0, 5);
+  await prisma.duesPayment.createMany({
+    data: payers.flatMap((p) =>
+      recentMonths.map((yearMonth) => ({
+        teamId: team.id,
+        userId: p.id,
+        yearMonth,
+        amount: p.id === secondMember.id ? 15000 : 30000,
+      })),
+    ),
   });
 }
 

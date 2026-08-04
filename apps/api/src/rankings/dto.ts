@@ -18,3 +18,11 @@ export const attendanceRankingQuerySchema = z.object({
 export class AttendanceRankingQueryDto extends createZodDto(
   attendanceRankingQuerySchema,
 ) {}
+
+// F8-e — 출석 현황 그리드(연도×멤버). year 생략 시 이번 해(UTC 기준)를 쓴다
+export const attendanceGridQuerySchema = z.object({
+  year: z.coerce.number().int().min(2000).max(2100).optional(),
+});
+export class AttendanceGridQueryDto extends createZodDto(
+  attendanceGridQuerySchema,
+) {}

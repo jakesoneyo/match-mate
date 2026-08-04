@@ -38,6 +38,7 @@ export class TeamsService {
             },
       timezone: team.timezone,
       lateGraceMinutes: team.lateGraceMinutes,
+      monthlyDuesAmount: team.monthlyDuesAmount,
       jerseys: team.jerseys.map((j) => ({
         squad: j.squad,
         label: j.label,
@@ -58,6 +59,9 @@ export class TeamsService {
         ...(input.name !== undefined ? { name: input.name } : {}),
         ...(input.lateGraceMinutes !== undefined
           ? { lateGraceMinutes: input.lateGraceMinutes }
+          : {}),
+        ...(input.monthlyDuesAmount !== undefined
+          ? { monthlyDuesAmount: input.monthlyDuesAmount }
           : {}),
         ...(input.regular !== undefined
           ? {
@@ -116,6 +120,7 @@ export class TeamsService {
         role: true,
         rating: true,
         position: true,
+        duesOverrideAmount: true,
       },
       orderBy: { joinedAt: 'asc' },
     });
@@ -153,6 +158,7 @@ export class TeamsService {
           role: m.role,
           rating: m.rating,
           position: m.position,
+          duesOverrideAmount: m.duesOverrideAmount,
           recent: { attendanceRate, winRate, games: stat.games },
           momCount: momCountByUser.get(m.id) ?? 0,
         };
@@ -197,6 +203,10 @@ export class TeamsService {
         ...(input.rating !== undefined ? { rating: input.rating } : {}),
         ...(input.position !== undefined ? { position: input.position } : {}),
         ...(input.role !== undefined ? { role: input.role } : {}),
+        // null이면 예외 해제(팀 기본액 적용으로 복귀) — undefined와 구분해야 하므로 별도 분기
+        ...(input.duesOverrideAmount !== undefined
+          ? { duesOverrideAmount: input.duesOverrideAmount }
+          : {}),
       },
     });
 
@@ -206,6 +216,7 @@ export class TeamsService {
       role: updated.role,
       rating: updated.rating,
       position: updated.position,
+      duesOverrideAmount: updated.duesOverrideAmount,
     };
   }
 }

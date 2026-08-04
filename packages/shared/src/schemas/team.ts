@@ -14,6 +14,8 @@ export const updateTeamSchema = z.object({
   name: z.string().min(2).max(40).optional(),
   regular: regularScheduleSchema.optional(),
   lateGraceMinutes: z.number().int().min(0).max(60).optional(),
+  // F8 — 월 회비 기본액(원). 개인 예외는 updateMemberSchema.duesOverrideAmount로 별도 설정
+  monthlyDuesAmount: z.number().int().min(0).max(1_000_000).optional(),
 });
 
 export const jerseySchema = z.object({
@@ -32,6 +34,14 @@ export const updateMemberSchema = z.object({
   rating: z.enum(["S", "A", "B", "C"]).optional(),
   position: z.enum(["PIVO", "ALA", "FIXO", "GOLEIRO"]).optional(),
   role: z.enum(["ADMIN", "MEMBER"]).optional(),
+  // F8 — 개인별 회비 예외액(원). null이면 예외 해제(팀 기본액 적용으로 복귀)
+  duesOverrideAmount: z
+    .number()
+    .int()
+    .min(0)
+    .max(1_000_000)
+    .nullable()
+    .optional(),
 });
 
 export type UpdateTeamInput = z.infer<typeof updateTeamSchema>;
