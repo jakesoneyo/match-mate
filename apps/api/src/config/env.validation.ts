@@ -25,6 +25,8 @@ export const envSchema = z.object({
   // 이 API 자신의 공개 주소(OAuth 콜백 URL 조립용) · 로그인 성공 후 되돌아갈 프론트 주소.
   API_BASE_URL: z.string().default('http://localhost:3000'),
   WEB_APP_URL: z.string().default('http://localhost:5173'),
+  // Expo 앱의 커스텀 URL 스킴 — OAuth 콜백을 딥링크로 되돌릴 때 쓴다(고정 문자열, 시크릿 아님)
+  MOBILE_APP_SCHEME: z.string().default('matchmate'),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

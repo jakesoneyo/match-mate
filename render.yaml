@@ -42,3 +42,5 @@ services:
         sync: false
       - key: WEB_APP_URL
         sync: false
+      - key: MOBILE_APP_SCHEME
+        value: matchmate

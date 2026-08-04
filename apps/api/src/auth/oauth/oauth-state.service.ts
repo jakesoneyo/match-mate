@@ -19,6 +19,8 @@ export interface OAuthStatePayload {
   intent: OAuthIntent;
   inviteCode?: string;
   teamName?: string;
+  /** 콜백을 웹 페이지로 보낼지 앱 딥링크로 보낼지 — state가 서명되므로 위조 불가능하게 들고 간다 */
+  client?: 'web' | 'mobile';
 }
 
 const STATE_TTL = '5m';

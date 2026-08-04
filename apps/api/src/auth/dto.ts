@@ -6,6 +6,7 @@ import { createZodDto } from 'nestjs-zod';
 import {
   loginSchema,
   oauthInitiateQuerySchema,
+  refreshBodySchema,
   registerSchema,
 } from '@match-mate/shared';
 
@@ -14,3 +15,5 @@ export class LoginDto extends createZodDto(loginSchema) {}
 export class OAuthInitiateQueryDto extends createZodDto(
   oauthInitiateQuerySchema,
 ) {}
+/** 모바일 분기(X-Client-Type: mobile)의 /auth/refresh·/auth/logout 바디 */
+export class RefreshBodyDto extends createZodDto(refreshBodySchema) {}

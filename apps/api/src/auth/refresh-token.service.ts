@@ -37,8 +37,15 @@ export class RefreshTokenService {
     return days * 24 * 60 * 60 * 1000;
   }
 
-  /** 로그인/회원가입 시 새 토큰 계보(family)를 하나 시작한다. */
-  async issueFamily(userId: string): Promise<IssuedRefreshToken> {
+  /**
+   * 로그인/회원가입 시 새 토큰 계보(family)를 하나 시작한다.
+   * `clientType`은 이 토큰이 웹 쿠키용인지 모바일 바디 전달용인지 기록만 한다
+   * (회전·재사용 탐지 로직은 클라이언트 종류와 무관하게 동일하다).
+   */
+  async issueFamily(
+    userId: string,
+    clientType: 'web' | 'mobile' = 'web',
+  ): Promise<IssuedRefreshToken> {
     const raw = randomBytes(32).toString('base64url');
     const familyId = randomUUID();
     const expiresAt = new Date(Date.now() + this.ttlMs());
@@ -49,6 +56,7 @@ export class RefreshTokenService {
         tokenHash: hashToken(raw),
         familyId,
         expiresAt,
+        clientType,
       },
     });
 

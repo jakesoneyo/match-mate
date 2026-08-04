@@ -13,6 +13,7 @@ interface FakeRow {
   replacedById: string | null;
   expiresAt: Date;
   revokedAt: Date | null;
+  clientType: string;
 }
 
 function createFakePrisma() {
@@ -134,6 +135,15 @@ describe('RefreshTokenService', () => {
     const issued = await service.issueFamily('user-1');
     expect(issued.raw).toBeTruthy();
     expect(prisma.rows.size).toBe(1);
+  });
+
+  it('issueFamily는 clientType을 기본값 web으로 기록하고, 넘기면 mobile로도 기록한다', async () => {
+    const { service, prisma } = build();
+    await service.issueFamily('user-1');
+    await service.issueFamily('user-1', 'mobile');
+
+    const clientTypes = [...prisma.rows.values()].map((r) => r.clientType);
+    expect(clientTypes).toEqual(['web', 'mobile']);
   });
 
   it('rotate는 기존 토큰을 revoke하고 같은 familyId로 새 토큰을 발급한다', async () => {

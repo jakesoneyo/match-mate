@@ -28,14 +28,26 @@ export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 
 /**
+ * `POST /auth/refresh`·`/auth/logout`의 모바일 분기(X-Client-Type: mobile)가 쓰는 바디 —
+ * 쿠키를 못 쓰는 RN 클라이언트가 직접 들고 있는 refresh 토큰을 실어 보낸다.
+ */
+export const refreshBodySchema = z.object({
+  refreshToken: z.string().min(1),
+});
+
+export type RefreshBodyInput = z.infer<typeof refreshBodySchema>;
+
+/**
  * `GET /auth/oauth/:provider` 쿼리(F6-1). intent별로 필요한 필드가 갈린다 —
  * join은 inviteCode, create는 teamName, login은 둘 다 필요 없다(이미 연동된 재로그인).
+ * `client`는 콜백 리다이렉트 대상(웹 페이지 vs 앱 딥링크)을 가른다(기본 web).
  */
 export const oauthInitiateQuerySchema = z
   .object({
     intent: z.enum(["join", "create", "login"]),
     inviteCode: z.string().length(8).optional(),
     teamName: z.string().min(2).max(40).optional(),
+    client: z.enum(["web", "mobile"]).default("web"),
   })
   .superRefine((v, ctx) => {
     if (v.intent === "join" && !v.inviteCode) {

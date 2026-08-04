@@ -99,13 +99,14 @@ export class AuthService {
       unknown
     >,
     team: { id: string; name: string; isDemo: boolean },
+    clientType: 'web' | 'mobile' = 'web',
   ): Promise<{ payload: AuthPayload; issued: IssuedRefreshToken }> {
     const accessToken = this.signAccessToken({
       sub: user.id,
       teamId: user.teamId,
       role: user.role as JwtPayload['role'],
     });
-    const issued = await this.refreshTokens.issueFamily(user.id);
+    const issued = await this.refreshTokens.issueFamily(user.id, clientType);
 
     const payload: AuthPayload = {
       accessToken,
@@ -174,6 +175,7 @@ export class AuthService {
    */
   async register(
     input: RegisterInput,
+    clientType: 'web' | 'mobile' = 'web',
   ): Promise<{ payload: AuthPayload; issued: IssuedRefreshToken }> {
     const passwordHash = await bcrypt.hash(input.password, BCRYPT_COST);
     const userData: NewUserData = {
@@ -191,7 +193,7 @@ export class AuthService {
         return this.createNewTeam(tx, input.teamName as string, userData);
       });
 
-      return await this.buildAuthPayload(user, team);
+      return await this.buildAuthPayload(user, team, clientType);
     } catch (e) {
       if (
         e instanceof Prisma.PrismaClientKnownRequestError &&
@@ -235,7 +237,7 @@ export class AuthService {
       const team = await this.prisma.team.findUniqueOrThrow({
         where: { id: existingLink.user.teamId },
       });
-      return await this.buildAuthPayload(existingLink.user, team);
+      return await this.buildAuthPayload(existingLink.user, team, state.client);
     }
 
     if (state.intent === 'login') {
@@ -284,7 +286,7 @@ export class AuthService {
         return created;
       });
 
-      return await this.buildAuthPayload(user, team);
+      return await this.buildAuthPayload(user, team, state.client);
     } catch (e) {
       if (
         e instanceof Prisma.PrismaClientKnownRequestError &&
@@ -309,6 +311,7 @@ export class AuthService {
    */
   async login(
     input: LoginInput,
+    clientType: 'web' | 'mobile' = 'web',
   ): Promise<{ payload: AuthPayload; issued: IssuedRefreshToken }> {
     const user = await this.prisma.user.findUnique({
       where: { email: input.email },
@@ -328,7 +331,7 @@ export class AuthService {
     const team = await this.prisma.team.findUniqueOrThrow({
       where: { id: user.teamId },
     });
-    return await this.buildAuthPayload(user, team);
+    return await this.buildAuthPayload(user, team, clientType);
   }
 
   /**
