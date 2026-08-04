@@ -145,13 +145,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   pill: {
-    flexDirection: "row",
+    flexDirection: "column",
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 8,
+    gap: 3,
+    paddingHorizontal: 4,
     paddingVertical: 6,
     borderRadius: 12,
-    maxWidth: "100%",
+    width: "100%",
   },
-  label: { fontSize: 11, fontWeight: "700" },
+  label: { fontSize: 10, fontWeight: "700" },
 });
