@@ -1,13 +1,14 @@
 /**
- * 팀관리 화면 — 상단 서브탭 C안(아이콘 카드형)으로 마이페이지/팀 설정/멤버 관리 3개 뷰를
- * 전환한다(로컬 `useState`, 화면 내부 전환이라 별도 네비게이터는 불필요). 로그아웃은
- * 마이페이지 서브탭에만 노출한다 — 팀 설정·멤버 관리에는 보이지 않는다(코디네이터 지시).
- * 조회는 전원 가능, 편집 컨트롤은 ADMIN만. 색상 입력·select 드롭다운은 새 라이브러리
- * 없이 텍스트 입력/칩으로 대체한다(ponytail).
+ * 팀관리 화면 — 상단 서브탭 C안(아이콘 카드형)으로 마이페이지/팀 설정/멤버 관리/회비 4개
+ * 뷰를 전환한다(로컬 `useState`, 화면 내부 전환이라 별도 네비게이터는 불필요). 로그아웃과
+ * 앱 피드백 진입점은 마이페이지 서브탭에만 노출한다 — 팀 설정·멤버 관리·회비에는 보이지
+ * 않는다(코디네이터 지시). 조회는 전원 가능, 편집 컨트롤은 ADMIN만. 색상 입력·select
+ * 드롭다운은 새 라이브러리 없이 텍스트 입력/칩으로 대체한다(ponytail).
  */
 import { useState, type ReactElement } from "react";
 import {
   ActivityIndicator,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,11 +18,19 @@ import {
 } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import type { Position, Rating, Role } from "@match-mate/shared";
-import { GearIcon, PeopleIcon, type IconProps } from "../components/icons";
+import {
+  GearIcon,
+  PeopleIcon,
+  WalletIcon,
+  type IconProps,
+} from "../components/icons";
+import { useCreateAppFeedback } from "../hooks/useAppFeedback";
 import { useLogout, useMe } from "../hooks/useAuth";
 import {
+  useDues,
   useRegenerateInviteCode,
   useTeamSettings,
+  useToggleDuesPayment,
   useUpdateJerseys,
   useUpdateMember,
   useUpdateTeamSettings,
@@ -35,7 +44,7 @@ const WEEKDAY_LABEL = ["일", "월", "화", "수", "목", "금", "토"];
 const RATINGS: Rating[] = ["S", "A", "B", "C"];
 const POSITIONS: Position[] = ["GOLEIRO", "FIXO", "ALA", "PIVO"];
 
-type SubTab = "MY" | "SETTINGS" | "MEMBERS";
+type SubTab = "MY" | "SETTINGS" | "MEMBERS" | "DUES";
 
 const SUB_TABS: {
   key: SubTab;
@@ -45,6 +54,7 @@ const SUB_TABS: {
   { key: "MY", label: "마이페이지", icon: PeopleIcon },
   { key: "SETTINGS", label: "팀 설정", icon: GearIcon },
   { key: "MEMBERS", label: "멤버 관리", icon: PeopleIcon },
+  { key: "DUES", label: "회비", icon: WalletIcon },
 ];
 
 export function TeamScreen() {
@@ -99,6 +109,8 @@ export function TeamScreen() {
         {tab === "MEMBERS" && (
           <MembersCard members={membersData?.members ?? []} isAdmin={isAdmin} />
         )}
+
+        {tab === "DUES" && <DuesView isAdmin={isAdmin} />}
       </ScrollView>
     </View>
   );
@@ -110,6 +122,7 @@ function MyPageView({
   me: NonNullable<ReturnType<typeof useMe>["data"]>;
 }) {
   const logout = useLogout();
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   return (
     <View style={styles.card}>
@@ -124,10 +137,94 @@ function MyPageView({
         />
         <ProfileRow label="소속 팀" value={me.team.name} last />
       </View>
+      <Pressable
+        style={styles.feedbackLinkButton}
+        onPress={() => setFeedbackOpen(true)}
+      >
+        <Text style={styles.feedbackLinkText}>앱에 대한 의견 보내기</Text>
+      </Pressable>
       <Pressable style={styles.logoutButton} onPress={() => logout.mutate()}>
         <Text style={styles.logoutButtonText}>로그아웃</Text>
       </Pressable>
+      <AppFeedbackModal
+        visible={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+      />
     </View>
+  );
+}
+
+/**
+ * F5-4 — 팀내 건의함(FeedbackScreen)과 별개인, 개발자에게 보내는 앱 자체 피드백.
+ * 쓰기 전용(목록 화면 없음) — 모바일엔 웹처럼 모든 화면 공통 푸터가 없어 마이페이지에서만 연다.
+ */
+function AppFeedbackModal({
+  visible,
+  onClose,
+}: {
+  visible: boolean;
+  onClose: () => void;
+}) {
+  const [content, setContent] = useState("");
+  const [done, setDone] = useState(false);
+  const { mutate, isPending } = useCreateAppFeedback();
+
+  function handleClose() {
+    setContent("");
+    setDone(false);
+    onClose();
+  }
+
+  function handleSubmit() {
+    if (content.trim().length === 0) return;
+    mutate({ content: content.trim() }, { onSuccess: () => setDone(true) });
+  }
+
+  return (
+    <Modal visible={visible} transparent animationType="fade">
+      <View style={styles.modalOverlay}>
+        <View style={styles.modalCard}>
+          <View style={styles.modalHeaderRow}>
+            <Text style={styles.sectionTitle}>앱에 대한 의견 보내기</Text>
+            <Pressable onPress={handleClose}>
+              <Text style={styles.modalCloseText}>닫기</Text>
+            </Pressable>
+          </View>
+
+          {done ? (
+            <Text style={styles.modalDoneText}>
+              소중한 의견 감사합니다. 제출이 완료됐어요.
+            </Text>
+          ) : (
+            <>
+              <TextInput
+                style={styles.feedbackTextArea}
+                value={content}
+                onChangeText={setContent}
+                maxLength={2000}
+                multiline
+                numberOfLines={5}
+                placeholder="MATCH MATE 앱 자체에 대한 의견을 자유롭게 남겨주세요."
+              />
+              <Pressable
+                style={[
+                  styles.saveButton,
+                  (isPending || content.trim().length === 0) && {
+                    opacity: 0.5,
+                  },
+                ]}
+                disabled={isPending || content.trim().length === 0}
+                onPress={handleSubmit}
+              >
+                <Text style={styles.saveButtonText}>
+                  {isPending ? "보내는 중..." : "보내기"}
+                </Text>
+              </Pressable>
+            </>
+          )}
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -203,11 +300,15 @@ function TeamInfoCard({
     settings.regular?.venueAddress ?? "",
   );
   const [lateGrace, setLateGrace] = useState(String(settings.lateGraceMinutes));
+  const [monthlyDues, setMonthlyDues] = useState(
+    String(settings.monthlyDuesAmount),
+  );
 
   function handleSave() {
     update.mutate({
       name,
       lateGraceMinutes: Number(lateGrace) || 0,
+      monthlyDuesAmount: Number(monthlyDues) || 0,
       regular: {
         weekday,
         time,
@@ -226,6 +327,9 @@ function TeamInfoCard({
           {settings.regular ? WEEKDAY_LABEL[settings.regular.weekday] : "-"}요일{" "}
           {settings.regular?.time} ·{" "}
           {settings.regular?.venueName ?? "장소 미정"}
+        </Text>
+        <Text style={[styles.readonlyText, { marginTop: 4 }]}>
+          월 회비 {settings.monthlyDuesAmount.toLocaleString()}원
         </Text>
       </View>
     );
@@ -272,6 +376,12 @@ function TeamInfoCard({
         label="지각 유예(분)"
         value={lateGrace}
         onChange={setLateGrace}
+        keyboardType="numeric"
+      />
+      <LabeledInput
+        label="월 회비 기본액(원)"
+        value={monthlyDues}
+        onChange={setMonthlyDues}
         keyboardType="numeric"
       />
       <Pressable
@@ -406,6 +516,10 @@ function MembersCard({
                   update.mutate({ userId: m.id, input: { role } })
                 }
               />
+              <DuesOverrideInput
+                userId={m.id}
+                overrideAmount={m.duesOverrideAmount}
+              />
             </View>
           ) : (
             <Text style={styles.memberBadge}>
@@ -415,6 +529,40 @@ function MembersCard({
         </View>
       ))}
     </View>
+  );
+}
+
+/**
+ * 개인별 회비 예외액(F8-2) — 팀 기본액과 다른 경우에만 값을 채운다. 빈 값으로 blur하면
+ * `duesOverrideAmount: null`을 보내 예외를 해제한다(팀 기본액 적용으로 복귀).
+ */
+function DuesOverrideInput({
+  userId,
+  overrideAmount,
+}: {
+  userId: string;
+  overrideAmount: number | null;
+}) {
+  const update = useUpdateMember();
+  const [value, setValue] = useState(
+    overrideAmount != null ? String(overrideAmount) : "",
+  );
+
+  function handleBlur() {
+    const next = value.trim() === "" ? null : Number(value);
+    if (next === overrideAmount) return;
+    update.mutate({ userId, input: { duesOverrideAmount: next } });
+  }
+
+  return (
+    <TextInput
+      style={styles.duesOverrideInput}
+      value={value}
+      placeholder="회비 예외액"
+      onChangeText={setValue}
+      onBlur={handleBlur}
+      keyboardType="numeric"
+    />
   );
 }
 
@@ -471,6 +619,129 @@ function LabeledInput({
         onChangeText={onChange}
         keyboardType={keyboardType}
       />
+    </View>
+  );
+}
+
+/**
+ * 회비 장부(F8) — 팀이 실제 쓰던 구글시트(선수×월 "ㅇ" 표시)를 그대로 옮긴 연도 그리드.
+ * 이름 열은 고정하고 12개월 열만 가로 스크롤한다(웹의 `sticky left-0`을 RN에선 두 열로
+ * 나눠 흉내낸다). 셀 토글은 ADMIN만 가능하고, 나머지는 O/X 읽기 전용으로 본다.
+ */
+function DuesView({ isAdmin }: { isAdmin: boolean }) {
+  const [year, setYear] = useState(new Date().getFullYear());
+  const { data, isLoading } = useDues(year);
+  const toggle = useToggleDuesPayment(year);
+  const months = Array.from(
+    { length: 12 },
+    (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`,
+  );
+
+  function handleToggle(userId: string, yearMonth: string, paid: boolean) {
+    if (!isAdmin || toggle.isPending) return;
+    toggle.mutate({ userId, yearMonth, input: { paid: !paid } });
+  }
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.gridHeaderRow}>
+        <Text style={styles.sectionTitle}>
+          회비 장부
+          {data ? ` · 월 ${data.monthlyAmount.toLocaleString()}원` : ""}
+        </Text>
+        <YearNav year={year} onChange={setYear} />
+      </View>
+
+      {isLoading || !data ? (
+        <ActivityIndicator style={{ marginTop: 16 }} />
+      ) : data.members.length === 0 ? (
+        <Text style={styles.empty}>팀원이 없습니다.</Text>
+      ) : (
+        <View style={styles.gridRow}>
+          <View>
+            <View style={styles.gridNameHeaderCell} />
+            {data.members.map((m) => (
+              <View key={m.user.id} style={styles.gridNameCell}>
+                <Text style={styles.gridNameText} numberOfLines={1}>
+                  {m.user.name}
+                </Text>
+                {m.overrideAmount != null && (
+                  <Text style={styles.gridNameSub}>
+                    ({m.overrideAmount.toLocaleString()}원)
+                  </Text>
+                )}
+              </View>
+            ))}
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator>
+            <View>
+              <View style={{ flexDirection: "row" }}>
+                {months.map((ym) => (
+                  <Text key={ym} style={styles.gridMonthHeader}>
+                    {Number(ym.slice(5))}월
+                  </Text>
+                ))}
+                <Text style={styles.gridTotalHeader}>합계</Text>
+              </View>
+              {data.members.map((m) => (
+                <View key={m.user.id} style={{ flexDirection: "row" }}>
+                  {months.map((ym) => {
+                    const paid = Boolean(m.payments[ym]);
+                    return (
+                      <Pressable
+                        key={ym}
+                        disabled={!isAdmin || toggle.isPending}
+                        onPress={() => handleToggle(m.user.id, ym, paid)}
+                        style={styles.gridCell}
+                      >
+                        <Text
+                          style={[
+                            styles.gridCellText,
+                            paid && styles.gridCellTextPaid,
+                          ]}
+                        >
+                          {paid ? "O" : "X"}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                  <View style={styles.gridTotalCell}>
+                    <Text style={styles.gridTotalText}>
+                      {m.totalPaid.toLocaleString()}
+                    </Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          </ScrollView>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function YearNav({
+  year,
+  onChange,
+}: {
+  year: number;
+  onChange: (updater: (y: number) => number) => void;
+}) {
+  return (
+    <View style={styles.yearNavRow}>
+      <Pressable
+        style={styles.iconButton}
+        onPress={() => onChange((y) => y - 1)}
+      >
+        <Text style={styles.iconButtonText}>◀</Text>
+      </Pressable>
+      <Text style={styles.yearNavText}>{year}</Text>
+      <Pressable
+        style={styles.iconButton}
+        onPress={() => onChange((y) => y + 1)}
+      >
+        <Text style={styles.iconButtonText}>▶</Text>
+      </Pressable>
     </View>
   );
 }
@@ -629,4 +900,111 @@ const styles = StyleSheet.create({
   memberChipActive: { backgroundColor: "#111827" },
   memberChipText: { fontSize: 10, fontWeight: "700", color: "#4B5563" },
   memberChipTextActive: { color: "#fff" },
+  duesOverrideInput: {
+    width: 84,
+    borderWidth: 1,
+    borderColor: "#E5E5E0",
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    fontSize: 10,
+    textAlign: "center",
+  },
+  feedbackLinkButton: { marginTop: 12, alignItems: "center" },
+  feedbackLinkText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#2f7a4f",
+    textDecorationLine: "underline",
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 16,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 400,
+    borderRadius: 16,
+    backgroundColor: "#fff",
+    padding: 20,
+  },
+  modalHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 4,
+  },
+  modalCloseText: { fontSize: 12, color: "#8A8A8A", fontWeight: "700" },
+  modalDoneText: {
+    fontSize: 13,
+    color: "#4B5563",
+    textAlign: "center",
+    paddingVertical: 24,
+  },
+  feedbackTextArea: {
+    borderWidth: 1,
+    borderColor: "#E5E5E0",
+    borderRadius: 12,
+    padding: 12,
+    fontSize: 13,
+    minHeight: 100,
+    textAlignVertical: "top",
+    marginBottom: 10,
+  },
+  empty: { fontSize: 12, color: "#B5B5AE" },
+  gridHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    marginBottom: 10,
+    gap: 8,
+  },
+  yearNavRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  yearNavText: { fontSize: 13, fontWeight: "800" },
+  gridRow: { flexDirection: "row" },
+  gridNameHeaderCell: { height: 30 },
+  gridNameCell: {
+    height: 32,
+    justifyContent: "center",
+    paddingRight: 8,
+    maxWidth: 96,
+  },
+  gridNameText: { fontSize: 11, fontWeight: "700" },
+  gridNameSub: { fontSize: 9, color: "#8A8A8A" },
+  gridMonthHeader: {
+    width: 34,
+    height: 30,
+    textAlign: "center",
+    textAlignVertical: "center",
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#8A8A8A",
+  },
+  gridTotalHeader: {
+    width: 64,
+    height: 30,
+    textAlign: "right",
+    textAlignVertical: "center",
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#8A8A8A",
+  },
+  gridCell: {
+    width: 34,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  gridCellText: { fontSize: 11, fontWeight: "700", color: "#B5B5AE" },
+  gridCellTextPaid: { color: "#2f7a4f" },
+  gridTotalCell: {
+    width: 64,
+    height: 32,
+    alignItems: "flex-end",
+    justifyContent: "center",
+  },
+  gridTotalText: { fontSize: 11, fontWeight: "800" },
 });
