@@ -431,15 +431,14 @@ SPEC 4장 SC-1 ~ SC-21을 순서대로 실제 수행하고 결과를 기록. 자
 
 ---
 
-## 덩어리 H — Expo React Native 앱 (Phase 1.5, 새 implementer 위임 — 별도 세션 권장)
+## 덩어리 H — Expo React Native 앱 (Phase 1.5) — **1차(핵심 화면) 완료 2026-08-04**
 
-**G 완료 후 진행. 규모가 커서 이 문서의 다른 덩어리들과 달리 한 번의 구현 위임으로 안 끝날 가능성이 높다 — 최소 뼈대(인증+매치 상세 board+소켓)부터 먼저 검증하고 나머지 화면은 이어서.**
+**범위는 시작 전 사용자 확인대로 "핵심 화면만 먼저"로 확정, Part 1(백엔드)→Part 2(앱) 순으로 진행함.**
 
-- Expo 프로젝트 생성, `packages/shared` 워크스페이스 의존성으로 import
-- 인증: 이메일/비밀번호 + OAuth 3종, `expo-secure-store`에 refresh 토큰 저장(`X-Client-Type: mobile` 분기 사용)
-- 소켓: `match:{matchId}`·`team:{teamId}` 룸 재사용, 앱 백그라운드/포그라운드 전환 시 재연결 처리
-- 화면: 로그인 → 대시보드 → 매치 상세(투표·출석·팀분할·대진·MOM) → 채팅 — 웹과 동일한 API 계약이므로 화면 구조만 새로 짠다(비즈니스 로직 재구현 없음)
-- 이 덩어리는 시작 전에 범위(전체 화면 이식 vs 핵심 화면만)를 다시 확인한다
+- [x] Part 1 — `/auth/register`·`/login`·`/refresh`·`/logout`에 `X-Client-Type: mobile` 분기 추가(바디로 refreshToken 왕복), OAuth 콜백의 `MOBILE_APP_SCHEME` 딥링크 분기, `RefreshToken.clientType` 실제 기록. 웹 경로 무회귀 확인(유닛 49/통합 22 테스트 + curl로 직접 검증).
+- [x] Part 2 — `apps/mobile`(Expo) 프로젝트 생성, `packages/shared` 워크스페이스 의존성으로 Zod 스키마·소켓 이벤트 재사용(재구현 없음). 화면: 로그인(이메일/비번+데모버튼+OAuth3종) · 회원가입(초대코드/새팀) · 대시보드(다가오는 매치 카드만) · 매치 상세 board(출석투표·체크인·팀분할·대진·MOM, 쓰기 액션 포함). 소켓 6종 이벤트 재사용 + AppState 포그라운드 재연결.
+- 검증: 시뮬레이터가 없는 샌드박스라 `expo start --web` + Playwright로 대체 — 로그인 렌더, 데모 로그인→실제 대시보드, 매치 상세 진입 시 소켓 "실시간 연결됨"까지 확인. **실제 iOS/Android 기기·시뮬레이터에서는 아직 못 띄워봄 — 알려진 한계.**
+- **다음 라운드로 이연**: 랭킹 · 채팅(F7) · 팀 관리 · 마이페이지 · 피드백 게시판 화면, 그리고 실제 기기/시뮬레이터 검증.
 
 ---
 
