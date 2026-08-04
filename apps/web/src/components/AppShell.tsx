@@ -29,8 +29,10 @@ export function AppShell() {
     <div className="min-h-dvh bg-[var(--bg)] text-[var(--text)]">
       <div className="sticky top-0 z-40 flex h-[52px] items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4">
         <div className="flex items-center gap-1.5 text-sm font-bold tracking-wide whitespace-nowrap">
-          <span
-            className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
+          <img
+            src="/logo.svg"
+            alt=""
+            className="h-5 w-5 rounded-md"
             aria-hidden
           />
           MATCH MATE{" "}

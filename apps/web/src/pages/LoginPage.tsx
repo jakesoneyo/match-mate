@@ -24,8 +24,10 @@ export function LoginPage() {
     <div className="flex min-h-dvh flex-col items-center justify-center bg-[var(--bg)] px-4 py-10">
       <div className="mb-6 flex flex-col items-center gap-2 text-center">
         <div className="mb-1 flex items-center gap-1.5 text-sm font-bold tracking-wide text-[var(--text)]">
-          <span
-            className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]"
+          <img
+            src="/logo.svg"
+            alt=""
+            className="h-5 w-5 rounded-md"
             aria-hidden
           />
           MATCH MATE
