@@ -15,10 +15,11 @@ import {
 import {
   useAttendanceGrid,
   useAttendanceRanking,
+  useGoalRanking,
   useMomRanking,
 } from "../hooks/useRankings";
 
-type ViewMode = "ranking" | "grid";
+type ViewMode = "ranking" | "grid" | "goals";
 
 export function RankingsScreen() {
   const [view, setView] = useState<ViewMode>("ranking");
@@ -36,9 +37,16 @@ export function RankingsScreen() {
           active={view === "grid"}
           onPress={() => setView("grid")}
         />
+        <ViewToggleButton
+          label="득점왕"
+          active={view === "goals"}
+          onPress={() => setView("goals")}
+        />
       </View>
 
-      {view === "ranking" ? <RankingLists /> : <AttendanceGridView />}
+      {view === "ranking" && <RankingLists />}
+      {view === "grid" && <AttendanceGridView />}
+      {view === "goals" && <GoalRankingView />}
     </ScrollView>
   );
 }
@@ -192,6 +200,30 @@ function AttendanceGridView() {
           </ScrollView>
         </View>
       )}
+    </View>
+  );
+}
+
+/** F3-7 — 시즌 득점왕 랭킹(득점 + 도움). 게스트는 그 매치 스코어엔 들어가지만 순위 대상은 아니다 */
+function GoalRankingView() {
+  const { data, isLoading } = useGoalRanking();
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.title}>시즌 득점왕</Text>
+      {isLoading && <ActivityIndicator />}
+      {!isLoading && data?.length === 0 && (
+        <Text style={styles.empty}>기록이 없습니다.</Text>
+      )}
+      {data?.map((item) => (
+        <View key={item.user.id} style={styles.row}>
+          <Text style={styles.rowLabel}>
+            <Text style={styles.rank}>{item.rank}</Text> {item.user.name}
+          </Text>
+          <Text style={styles.rowSub}>도움 {item.assists}</Text>
+          <Text style={styles.rowValue}>{item.goals}골</Text>
+        </View>
+      ))}
     </View>
   );
 }

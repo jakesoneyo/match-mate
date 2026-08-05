@@ -2,8 +2,8 @@
  * 매치 상세(board) — 이번 라운드의 핵심 화면(PLAN 덩어리 H Part 2-4). `GET /matches/:id/board`
  * 하나로 전체를 그리고, `useMatchSocket`이 6개 이벤트로 실시간 갱신한다(웹의
  * `MatchDetailPage`/`AttendancePanel`/`TeamSplitPanel`/`BracketPanel`/`MomPanel`과 동일 계약).
- * 쓰기 액션은 이번 스코프에 명시된 3개(투표하기·체크인하기·MOM 투표하기)만 붙인다 —
- * 팀분할·대진표는 읽기 전용 표시(관리자 재배정 액션은 다음 라운드).
+ * 쓰기 액션은 투표하기·체크인하기·MOM 투표하기 + ⭐ ADMIN의 득점/도움 태리(F3-7) —
+ * 팀분할은 여전히 읽기 전용 표시(관리자 재배정 액션은 다음 라운드).
  */
 import { useState } from "react";
 import {
@@ -16,7 +16,8 @@ import {
   View,
 } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import type { VoteStatus } from "@match-mate/shared";
+import type { Squad, VoteStatus } from "@match-mate/shared";
+import { useAddGoal, useDeleteGoal, useGameGoals } from "../hooks/useBracket";
 import { useCheckin, useVote } from "../hooks/useAttendance";
 import { useMatchBoard } from "../hooks/useMatchBoard";
 import { useMatchSocket, type ConnectionStatus } from "../hooks/useMatchSocket";
@@ -28,7 +29,13 @@ import {
   VOTE_STATUS_LABEL,
 } from "../lib/format";
 import type { RootStackParamList } from "../navigation/types";
-import type { MatchBoard } from "../types/api";
+import { useAuthStore } from "../stores/auth.store";
+import type {
+  BracketGame,
+  GoalPerson,
+  MatchBoard,
+  SquadMember,
+} from "../types/api";
 
 const VOTE_OPTIONS: VoteStatus[] = ["GOING", "UNDECIDED", "NOT_GOING"];
 
@@ -38,6 +45,7 @@ export function MatchDetailScreen({ route }: Props) {
   const { matchId } = route.params;
   const { data: board, isLoading, isError } = useMatchBoard(matchId);
   const status = useMatchSocket(matchId);
+  const isAdmin = useAuthStore((s) => s.user?.role === "ADMIN");
 
   if (isLoading) {
     return (
@@ -72,7 +80,7 @@ export function MatchDetailScreen({ route }: Props) {
       <AttendanceSection matchId={matchId} board={board} />
       <CheckinSectionView matchId={matchId} board={board} />
       <TeamSplitSectionView board={board} />
-      <BracketSectionView board={board} />
+      <BracketSectionView matchId={matchId} board={board} isAdmin={isAdmin} />
       <MomSectionView matchId={matchId} board={board} />
     </ScrollView>
   );
@@ -265,35 +273,277 @@ function TeamSplitSectionView({ board }: { board: MatchBoard }) {
 }
 
 /** 대진표 — 읽기 전용 표시(점수 정정 등 관리자 액션은 다음 라운드) */
-function BracketSectionView({ board }: { board: MatchBoard }) {
-  const { bracket } = board;
+/**
+ * 대진표 — ADMIN이면 "+1 골" 태리(F3-7)로 득점/도움을 기록할 수 있다(스코어 숫자는
+ * 직접 입력하지 않고 골 기록의 집계값이다). 일반 멤버에게는 여전히 읽기 전용 표시.
+ */
+function BracketSectionView({
+  matchId,
+  board,
+  isAdmin,
+}: {
+  matchId: string;
+  board: MatchBoard;
+  isAdmin: boolean;
+}) {
+  const { bracket, teamSplit } = board;
+  const rosterBySquad = new Map(
+    (teamSplit?.squads ?? []).map((s) => [s.squad, s.members]),
+  );
+
   return (
     <SectionCard title="대진표">
       {bracket.games.length === 0 ? (
         <Text style={styles.smallMuted}>아직 대진이 없습니다.</Text>
       ) : (
-        bracket.games.map((game) => {
-          const isNext = bracket.nextGame?.gameNo === game.gameNo;
-          const hasScore = game.homeScore !== null && game.awayScore !== null;
+        bracket.games.map((game) => (
+          <BracketGameRow
+            key={game.gameNo}
+            matchId={matchId}
+            game={game}
+            isNext={bracket.nextGame?.gameNo === game.gameNo}
+            isAdmin={isAdmin}
+            rosterBySquad={rosterBySquad}
+          />
+        ))
+      )}
+    </SectionCard>
+  );
+}
+
+/** 도움 후보 — [+1도움]으로 지정해 두면 같은 스쿼드에서 다음 [+1골] 클릭에 함께 실린다 */
+type AssistCandidate = { kind: "USER" | "GUEST"; id: string; name: string };
+
+function BracketGameRow({
+  matchId,
+  game,
+  isNext,
+  isAdmin,
+  rosterBySquad,
+}: {
+  matchId: string;
+  game: BracketGame;
+  isNext: boolean;
+  isAdmin: boolean;
+  rosterBySquad: Map<Squad, SquadMember[]>;
+}) {
+  const hasScore = game.homeScore !== null && game.awayScore !== null;
+  const [expanded, setExpanded] = useState(false);
+  const [assistBySquad, setAssistBySquad] = useState<
+    Partial<Record<Squad, AssistCandidate>>
+  >({});
+
+  const addGoal = useAddGoal(matchId);
+  const deleteGoal = useDeleteGoal(matchId);
+  const goals = useGameGoals(matchId, game.gameNo);
+
+  function toggleAssist(squad: Squad, member: SquadMember) {
+    setAssistBySquad((prev) => {
+      const current = prev[squad];
+      const next = { ...prev };
+      if (current?.id === member.id) {
+        delete next[squad];
+      } else {
+        next[squad] = { kind: member.kind, id: member.id, name: member.name };
+      }
+      return next;
+    });
+  }
+
+  function scoreGoal(squad: Squad, member: SquadMember) {
+    const assist = assistBySquad[squad];
+    addGoal.mutate(
+      {
+        gameNo: game.gameNo,
+        input: {
+          squad,
+          scorerType: member.kind,
+          scorerId: member.id,
+          ...(assist ? { assistType: assist.kind, assistId: assist.id } : {}),
+        },
+      },
+      {
+        onSuccess: () =>
+          setAssistBySquad((prev) => {
+            const next = { ...prev };
+            delete next[squad];
+            return next;
+          }),
+      },
+    );
+  }
+
+  return (
+    <View style={[styles.gameRow, isNext && styles.gameRowNext]}>
+      <Text style={styles.gameNo}>{game.gameNo}경기</Text>
+      <Text style={styles.gameScore}>
+        {game.home}팀 {hasScore ? game.homeScore : "-"} :{" "}
+        {hasScore ? game.awayScore : "-"} {game.away}팀
+      </Text>
+      <Text style={styles.smallMuted}>
+        {isNext ? "다음 경기" : hasScore ? "종료" : "예정"}
+        {game.needsReview ? " · 재확인 필요" : ""}
+      </Text>
+
+      {isAdmin && (
+        <View style={{ marginTop: 8 }}>
+          <Pressable onPress={() => setExpanded((v) => !v)}>
+            <Text style={styles.linkText}>
+              {expanded ? "득점 기록 접기" : "득점 기록하기"}
+            </Text>
+          </Pressable>
+
+          {expanded && (
+            <View style={styles.goalTallyBox}>
+              {(addGoal.isError || deleteGoal.isError) && (
+                <Text style={styles.errorText}>
+                  {extractErrorMessage(
+                    addGoal.error ?? deleteGoal.error,
+                    "처리에 실패했습니다.",
+                  )}
+                </Text>
+              )}
+
+              <SquadRoster
+                squad={game.home}
+                roster={rosterBySquad.get(game.home) ?? []}
+                assistCandidateId={assistBySquad[game.home]?.id}
+                disabled={addGoal.isPending || deleteGoal.isPending}
+                onScore={(m) => scoreGoal(game.home, m)}
+                onToggleAssist={(m) => toggleAssist(game.home, m)}
+              />
+              <SquadRoster
+                squad={game.away}
+                roster={rosterBySquad.get(game.away) ?? []}
+                assistCandidateId={assistBySquad[game.away]?.id}
+                disabled={addGoal.isPending || deleteGoal.isPending}
+                onScore={(m) => scoreGoal(game.away, m)}
+                onToggleAssist={(m) => toggleAssist(game.away, m)}
+              />
+
+              <GoalList
+                items={goals.data ?? []}
+                isLoading={goals.isLoading}
+                onDelete={(goalId) =>
+                  deleteGoal.mutate({ gameNo: game.gameNo, goalId })
+                }
+              />
+            </View>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
+/**
+ * 한 스쿼드의 선수 명단 — 각 선수 옆에 [+1골]과 [+1도움] 버튼을 둔다. [+1도움]은 즉시
+ * 기록하지 않고 "다음 골의 도움자"로 지정만 해 둔다(하이라이트로 표시).
+ */
+function SquadRoster({
+  squad,
+  roster,
+  assistCandidateId,
+  disabled,
+  onScore,
+  onToggleAssist,
+}: {
+  squad: Squad;
+  roster: SquadMember[];
+  assistCandidateId?: string;
+  disabled: boolean;
+  onScore: (member: SquadMember) => void;
+  onToggleAssist: (member: SquadMember) => void;
+}) {
+  return (
+    <View style={styles.rosterBlock}>
+      <Text style={styles.rosterSquadLabel}>{squad}팀</Text>
+      {roster.length === 0 ? (
+        <Text style={styles.smallMuted}>팀 분할 결과가 없습니다.</Text>
+      ) : (
+        roster.map((m) => {
+          const isAssistCandidate = assistCandidateId === m.id;
           return (
             <View
-              key={game.gameNo}
-              style={[styles.gameRow, isNext && styles.gameRowNext]}
+              key={m.id}
+              style={[
+                styles.rosterRow,
+                isAssistCandidate && styles.rosterRowAssist,
+              ]}
             >
-              <Text style={styles.gameNo}>{game.gameNo}경기</Text>
-              <Text style={styles.gameScore}>
-                {game.home}팀 {hasScore ? game.homeScore : "-"} :{" "}
-                {hasScore ? game.awayScore : "-"} {game.away}팀
+              <Text style={styles.rosterName} numberOfLines={1}>
+                {m.name}
+                {m.kind === "GUEST" ? " (게스트)" : ""}
               </Text>
-              <Text style={styles.smallMuted}>
-                {isNext ? "다음 경기" : hasScore ? "종료" : "예정"}
-                {game.needsReview ? " · 재확인 필요" : ""}
-              </Text>
+              <View style={styles.rosterActionsRow}>
+                <Pressable
+                  disabled={disabled}
+                  onPress={() => onToggleAssist(m)}
+                  style={[
+                    styles.rosterActionBtn,
+                    isAssistCandidate && styles.rosterActionBtnActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.rosterActionText,
+                      isAssistCandidate && styles.rosterActionTextActive,
+                    ]}
+                  >
+                    +1도움
+                  </Text>
+                </Pressable>
+                <Pressable
+                  disabled={disabled}
+                  onPress={() => onScore(m)}
+                  style={styles.rosterScoreBtn}
+                >
+                  <Text style={styles.rosterActionTextActive}>+1골</Text>
+                </Pressable>
+              </View>
             </View>
           );
         })
       )}
-    </SectionCard>
+    </View>
+  );
+}
+
+/** 진행 중인 골 목록 — 잘못 누른 골은 취소(삭제)할 수 있다 */
+function GoalList({
+  items,
+  isLoading,
+  onDelete,
+}: {
+  items: Array<{
+    id: string;
+    squad: Squad;
+    scorer: GoalPerson;
+    assist: GoalPerson | null;
+  }>;
+  isLoading: boolean;
+  onDelete: (goalId: string) => void;
+}) {
+  if (isLoading) {
+    return <Text style={styles.smallMuted}>골 기록을 불러오는 중...</Text>;
+  }
+  if (items.length === 0) {
+    return <Text style={styles.smallMuted}>아직 기록된 골이 없습니다.</Text>;
+  }
+  return (
+    <View style={{ marginTop: 6, gap: 4 }}>
+      {items.map((g) => (
+        <View key={g.id} style={styles.goalListRow}>
+          <Text style={styles.goalListText}>
+            {g.squad}팀 · {g.scorer.name}
+            {g.assist ? ` (도움 ${g.assist.name})` : ""}
+          </Text>
+          <Pressable onPress={() => onDelete(g.id)}>
+            <Text style={styles.goalDeleteText}>취소</Text>
+          </Pressable>
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -529,4 +779,49 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     marginTop: 8,
   },
+  goalTallyBox: {
+    marginTop: 6,
+    padding: 8,
+    borderRadius: 10,
+    backgroundColor: "#F7F7F5",
+    gap: 6,
+  },
+  rosterBlock: { marginTop: 4 },
+  rosterSquadLabel: { fontSize: 11, fontWeight: "800", marginBottom: 4 },
+  rosterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderRadius: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 4,
+    marginBottom: 3,
+    backgroundColor: "#fff",
+  },
+  rosterRowAssist: { backgroundColor: "#FFEDD5" },
+  rosterName: { flex: 1, fontSize: 12, fontWeight: "600" },
+  rosterActionsRow: { flexDirection: "row", gap: 4 },
+  rosterActionBtn: {
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    backgroundColor: "#F0F0EC",
+  },
+  rosterActionBtnActive: { backgroundColor: "#F97316" },
+  rosterActionText: { fontSize: 10, fontWeight: "700", color: "#4B5563" },
+  rosterActionTextActive: { fontSize: 10, fontWeight: "700", color: "#fff" },
+  rosterScoreBtn: {
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 3,
+    backgroundColor: "#F97316",
+  },
+  goalListRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 3,
+  },
+  goalListText: { fontSize: 11, color: "#4B5563", flex: 1 },
+  goalDeleteText: { fontSize: 11, fontWeight: "700", color: "#DC2626" },
 });
