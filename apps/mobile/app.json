@@ -3,7 +3,7 @@
     "name": "MatchMate",
     "slug": "match-mate-mobile",
     "scheme": "matchmate",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -12,6 +12,7 @@
     },
     "android": {
       "package": "com.jakesoneyo.matchmate",
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#111414",
         "foregroundImage": "./assets/android-icon-foreground.png",
