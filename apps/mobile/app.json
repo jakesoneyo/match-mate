@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "MATCH MATE",
+    "name": "MatchMate",
     "slug": "match-mate-mobile",
     "scheme": "matchmate",
     "version": "1.0.0",
@@ -11,6 +11,7 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.jakesoneyo.matchmate",
       "adaptiveIcon": {
         "backgroundColor": "#111414",
         "foregroundImage": "./assets/android-icon-foreground.png",
