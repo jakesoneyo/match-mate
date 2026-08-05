@@ -215,6 +215,22 @@ export interface BracketSection {
   standings: BracketStanding[];
 }
 
+/** F3-7 — "+1 골" 태리의 득점자/도움자 한 명 */
+export interface GoalPerson {
+  kind: "USER" | "GUEST";
+  id: string;
+  name: string;
+}
+
+/** F3-7 — `GET .../goals` 항목. 새로고침 후 태리 UI를 복원하는 데 쓴다 */
+export interface GameGoalItem {
+  id: string;
+  squad: Squad;
+  scorer: GoalPerson;
+  assist: GoalPerson | null;
+  createdAt: string;
+}
+
 export interface MomResult {
   revealedAt: string;
   totalVotes: number;
@@ -264,6 +280,14 @@ export interface AttendanceRankingItem {
   opportunities: number;
   rate: number;
   lateCount: number;
+}
+
+/** F3-7 — 시즌 득점왕 랭킹 항목(`GET /rankings/goals`) */
+export interface GoalRankingItem {
+  rank: number;
+  user: { id: string; name: string };
+  goals: number;
+  assists: number;
 }
 
 export interface FeedbackPost {

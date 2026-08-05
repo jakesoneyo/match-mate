@@ -4,6 +4,7 @@ import { api } from "../lib/api";
 import type {
   AttendanceGrid,
   AttendanceRankingItem,
+  GoalRankingItem,
   MomRankingItem,
 } from "../types/api";
 
@@ -43,6 +44,20 @@ export function useAttendanceGrid(year: number) {
         { params: { year } },
       );
       return data;
+    },
+  });
+}
+
+/** F3-7 — 시즌 득점왕 랭킹(득점 + 도움). from/to 생략 시 팀 전체 기간을 본다 */
+export function useGoalRanking(from?: string, to?: string) {
+  return useQuery({
+    queryKey: ["rankings", "goals", from ?? "all", to ?? "all"],
+    queryFn: async () => {
+      const { data } = await api.get<{ items: GoalRankingItem[] }>(
+        "/rankings/goals",
+        { params: { from, to } },
+      );
+      return data.items;
     },
   });
 }

@@ -1,12 +1,16 @@
-/** 랭킹 페이지(PLAN D-5) — 월간 MOM 랭킹 · 기간별 출석률 랭킹 · 출석 현황 그리드(F8-e) 토글 */
+/**
+ * 랭킹 페이지(PLAN D-5) — 월간 MOM 랭킹 · 기간별 출석률 랭킹 · 출석 현황 그리드(F8-e) ·
+ * ⭐ 시즌 득점왕(F3-7) 3-way 토글
+ */
 import { useState } from "react";
 import {
   useAttendanceGrid,
   useAttendanceRanking,
+  useGoalRanking,
   useMomRanking,
 } from "../hooks/useRankings";
 
-type View = "ranking" | "grid";
+type View = "ranking" | "grid" | "goals";
 
 export function RankingsPage() {
   const [view, setView] = useState<View>("ranking");
@@ -24,8 +28,15 @@ export function RankingsPage() {
           active={view === "grid"}
           onClick={() => setView("grid")}
         />
+        <ViewToggleButton
+          label="득점왕"
+          active={view === "goals"}
+          onClick={() => setView("goals")}
+        />
       </div>
-      {view === "ranking" ? <RankingLists /> : <AttendanceGridView />}
+      {view === "ranking" && <RankingLists />}
+      {view === "grid" && <AttendanceGridView />}
+      {view === "goals" && <GoalRankingView />}
     </div>
   );
 }
@@ -206,6 +217,42 @@ function AttendanceGridView() {
           </table>
         </div>
       )}
+    </section>
+  );
+}
+
+/** F3-7 — 시즌 득점왕 랭킹(득점 + 도움). 게스트는 그 매치 스코어엔 들어가지만 순위 대상은 아니다 */
+function GoalRankingView() {
+  const { data, isLoading } = useGoalRanking();
+
+  return (
+    <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+      <h2 className="mb-3 text-base font-bold">시즌 득점왕</h2>
+      {isLoading && (
+        <p className="text-sm text-[var(--text-faint)]">불러오는 중...</p>
+      )}
+      {!isLoading && data?.length === 0 && (
+        <p className="text-sm text-[var(--text-faint)]">기록이 없습니다.</p>
+      )}
+      <ol className="space-y-1">
+        {data?.map((item) => (
+          <li
+            key={item.user.id}
+            className="flex items-center justify-between rounded-lg px-2 py-1.5 text-sm"
+          >
+            <span className="flex items-center gap-2">
+              <span className="w-5 text-center font-extrabold text-[var(--text-faint)]">
+                {item.rank}
+              </span>
+              {item.user.name}
+            </span>
+            <span className="text-xs text-[var(--text-muted)]">
+              도움 {item.assists}
+            </span>
+            <span className="font-bold tabular-nums">{item.goals}골</span>
+          </li>
+        ))}
+      </ol>
     </section>
   );
 }

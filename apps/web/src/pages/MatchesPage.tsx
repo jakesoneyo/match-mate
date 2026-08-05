@@ -3,10 +3,13 @@
  * `GET /matches`(기본 범위 오늘 −30일~+30일)를 상태 필터와 함께 불러와 지난 매치·다가오는 매치로 나눠 보여준다.
  */
 import { useState } from "react";
+import { Plus } from "lucide-react";
 import type { MatchStatus } from "@match-mate/shared";
 import { MatchRow } from "../components/MatchRow";
+import { CreateMatchModal } from "../components/match/CreateMatchModal";
 import { useMatchList } from "../hooks/useMatches";
 import { MATCH_STATUS_LABEL } from "../lib/format";
+import { useAuthStore } from "../stores/auth.store";
 import type { MatchListItem } from "../types/api";
 
 const STATUS_FILTERS: Array<{ value: MatchStatus | "ALL"; label: string }> = [
@@ -19,6 +22,8 @@ const STATUS_FILTERS: Array<{ value: MatchStatus | "ALL"; label: string }> = [
 
 export function MatchesPage() {
   const [status, setStatus] = useState<MatchStatus | "ALL">("ALL");
+  const [showCreate, setShowCreate] = useState(false);
+  const isAdmin = useAuthStore((s) => s.user?.role === "ADMIN");
   const { data: matches, isLoading } = useMatchList(
     status === "ALL" ? undefined : { status },
   );
@@ -34,7 +39,18 @@ export function MatchesPage() {
   return (
     <div className="space-y-5">
       <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
-        <h1 className="mb-3 text-lg font-extrabold tracking-tight">매치</h1>
+        <div className="mb-3 flex items-center justify-between">
+          <h1 className="text-lg font-extrabold tracking-tight">매치</h1>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setShowCreate(true)}
+              className="flex items-center gap-1 rounded-lg bg-[var(--accent)] px-3 py-1.5 text-xs font-bold text-white"
+            >
+              <Plus size={14} /> 새 매치 만들기
+            </button>
+          )}
+        </div>
         <div className="flex flex-wrap gap-1.5">
           {STATUS_FILTERS.map((f) => (
             <button
@@ -65,6 +81,8 @@ export function MatchesPage() {
         isLoading={isLoading}
         emptyText="지난 매치가 없습니다."
       />
+
+      {showCreate && <CreateMatchModal onClose={() => setShowCreate(false)} />}
     </div>
   );
 }

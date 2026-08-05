@@ -1,13 +1,26 @@
 /**
- * 대진표 섹션(PLAN D-4 ⭐). 점수 정정은 지난 경기도 그대로 입력 가능하지만, 그 순간
+ * 대진표 섹션(PLAN D-4 ⭐). 득점/도움은 숫자를 직접 입력하지 않고 "+1 골" 태리로 기록한다 —
+ * 0:0에서 시작해 득점자 옆 [+1골]을 누르면 그 선수의 득점이 쌓이며 스쿼드 스코어가 자동으로
+ * 오른다(F3-7). 점수 정정(재투영)은 지난 경기도 그대로 골을 추가/취소할 수 있지만, 그 순간
  * 이후 대진이 재계산된다는 점을 명확히 알린다(F3-6). `needsReview`는 정정으로 조합이
  * 어긋났지만 스코어는 보존된 경기 — 서버가 임의로 재배정하지 않으므로 관리자 확인이 필요하다.
  */
 import { useState } from "react";
-import { AlertTriangle, Dices } from "lucide-react";
-import { useBracketDraw, useSubmitGameResult } from "../../hooks/useBracket";
+import { AlertTriangle, Dices, Trash2 } from "lucide-react";
+import type { Squad } from "@match-mate/shared";
+import {
+  useAddGoal,
+  useBracketDraw,
+  useDeleteGoal,
+  useGameGoals,
+} from "../../hooks/useBracket";
 import { extractErrorMessage } from "../../lib/api";
-import type { BracketGame, MatchBoard } from "../../types/api";
+import type {
+  BracketGame,
+  GoalPerson,
+  MatchBoard,
+  SquadMember,
+} from "../../types/api";
 
 export function BracketPanel({
   matchId,
@@ -23,6 +36,9 @@ export function BracketPanel({
 
   const jerseyBySquad = new Map(
     (teamSplit?.squads ?? []).map((s) => [s.squad, s.jersey]),
+  );
+  const rosterBySquad = new Map(
+    (teamSplit?.squads ?? []).map((s) => [s.squad, s.members]),
   );
 
   return (
@@ -70,6 +86,7 @@ export function BracketPanel({
               isNext={bracket.nextGame?.gameNo === game.gameNo}
               isAdmin={isAdmin}
               jerseyBySquad={jerseyBySquad}
+              rosterBySquad={rosterBySquad}
             />
           ))}
         </div>
@@ -116,32 +133,70 @@ export function BracketPanel({
   );
 }
 
+/** 도움 후보 — [+1도움]으로 지정해 두면 같은 스쿼드에서 다음 [+1골] 클릭에 함께 실린다 */
+type AssistCandidate = { kind: "USER" | "GUEST"; id: string; name: string };
+
 function GameRow({
   matchId,
   game,
   isNext,
   isAdmin,
   jerseyBySquad,
+  rosterBySquad,
 }: {
   matchId: string;
   game: BracketGame;
   isNext: boolean;
   isAdmin: boolean;
   jerseyBySquad: Map<string, { label: string; colorHex: string }>;
+  rosterBySquad: Map<Squad, SquadMember[]>;
 }) {
-  const submit = useSubmitGameResult(matchId);
   const hasScore = game.homeScore !== null && game.awayScore !== null;
-  const [editing, setEditing] = useState(false);
-  const [home, setHome] = useState(game.homeScore ?? 0);
-  const [away, setAway] = useState(game.awayScore ?? 0);
+  const [expanded, setExpanded] = useState(false);
+  const [assistBySquad, setAssistBySquad] = useState<
+    Partial<Record<Squad, AssistCandidate>>
+  >({});
+
+  const addGoal = useAddGoal(matchId);
+  const deleteGoal = useDeleteGoal(matchId);
+  const goals = useGameGoals(matchId, game.gameNo);
 
   const homeJersey = jerseyBySquad.get(game.home);
   const awayJersey = jerseyBySquad.get(game.away);
 
-  function handleSubmit() {
-    submit.mutate(
-      { gameNo: game.gameNo, input: { homeScore: home, awayScore: away } },
-      { onSuccess: () => setEditing(false) },
+  function toggleAssist(squad: Squad, member: SquadMember) {
+    setAssistBySquad((prev) => {
+      const current = prev[squad];
+      const next = { ...prev };
+      if (current?.id === member.id) {
+        delete next[squad];
+      } else {
+        next[squad] = { kind: member.kind, id: member.id, name: member.name };
+      }
+      return next;
+    });
+  }
+
+  function scoreGoal(squad: Squad, member: SquadMember) {
+    const assist = assistBySquad[squad];
+    addGoal.mutate(
+      {
+        gameNo: game.gameNo,
+        input: {
+          squad,
+          scorerType: member.kind,
+          scorerId: member.id,
+          ...(assist ? { assistType: assist.kind, assistId: assist.id } : {}),
+        },
+      },
+      {
+        onSuccess: () =>
+          setAssistBySquad((prev) => {
+            const next = { ...prev };
+            delete next[squad];
+            return next;
+          }),
+      },
     );
   }
 
@@ -187,54 +242,207 @@ function GameRow({
 
       {isAdmin && (
         <div className="mt-2">
-          {!editing ? (
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="text-xs font-bold text-[var(--accent-strong)]"
-            >
-              {hasScore ? "점수 정정" : "점수 입력"}
-            </button>
-          ) : (
-            <div className="mt-2 space-y-2 rounded-lg bg-[var(--surface-2)] p-2.5">
-              {hasScore && (
-                <p className="flex items-center gap-1 text-[0.7rem] text-[var(--amber)]">
-                  <AlertTriangle size={12} /> 지난 경기 점수를 고치면 이후
-                  경기가 자동으로 재계산됩니다.
-                </p>
-              )}
-              <div className="flex items-center justify-center gap-2">
-                <ScoreInput value={home} onChange={setHome} />
-                <span className="text-xs font-bold">:</span>
-                <ScoreInput value={away} onChange={setAway} />
-              </div>
-              {submit.isError && (
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="text-xs font-bold text-[var(--accent-strong)]"
+          >
+            {expanded ? "득점 기록 접기" : "득점 기록하기"}
+          </button>
+
+          {expanded && (
+            <div className="mt-2 space-y-3 rounded-lg bg-[var(--surface-2)] p-2.5">
+              {hasScore &&
+                (game.homeScore ?? 0) + (game.awayScore ?? 0) > 0 && (
+                  <p className="flex items-center gap-1 text-[0.7rem] text-[var(--amber)]">
+                    <AlertTriangle size={12} /> 지난 경기의 골을 추가/취소하면
+                    이후 경기가 자동으로 재계산됩니다.
+                  </p>
+                )}
+              {(addGoal.isError || deleteGoal.isError) && (
                 <p className="text-[0.7rem] text-[var(--rose)]">
-                  {extractErrorMessage(submit.error, "저장에 실패했습니다.")}
+                  {extractErrorMessage(
+                    addGoal.error ?? deleteGoal.error,
+                    "처리에 실패했습니다.",
+                  )}
                 </p>
               )}
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleSubmit}
-                  disabled={submit.isPending}
-                  className="flex-1 rounded-lg bg-[var(--text)] py-1.5 text-xs font-bold text-[var(--bg)] disabled:opacity-50"
-                >
-                  저장
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setEditing(false)}
-                  className="rounded-lg px-3 py-1.5 text-xs font-bold text-[var(--text-muted)]"
-                >
-                  취소
-                </button>
+
+              <div className="grid grid-cols-2 gap-3">
+                <SquadRoster
+                  squad={game.home}
+                  jersey={homeJersey}
+                  roster={rosterBySquad.get(game.home) ?? []}
+                  assistCandidateId={assistBySquad[game.home]?.id}
+                  disabled={addGoal.isPending || deleteGoal.isPending}
+                  onScore={(m) => scoreGoal(game.home, m)}
+                  onToggleAssist={(m) => toggleAssist(game.home, m)}
+                />
+                <SquadRoster
+                  squad={game.away}
+                  jersey={awayJersey}
+                  roster={rosterBySquad.get(game.away) ?? []}
+                  assistCandidateId={assistBySquad[game.away]?.id}
+                  disabled={addGoal.isPending || deleteGoal.isPending}
+                  onScore={(m) => scoreGoal(game.away, m)}
+                  onToggleAssist={(m) => toggleAssist(game.away, m)}
+                />
               </div>
+
+              <GoalList
+                items={goals.data ?? []}
+                isLoading={goals.isLoading}
+                onDelete={(goalId) =>
+                  deleteGoal.mutate({ gameNo: game.gameNo, goalId })
+                }
+              />
             </div>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * 한 스쿼드의 선수 명단 — 각 선수 옆에 [+1골]과 [+1도움] 버튼을 둔다. [+1도움]은 즉시
+ * 기록하지 않고 "다음 골의 도움자"로 지정만 해 둔다(하이라이트로 표시) — 도움 없는 골이
+ * 훨씬 흔하므로 스코어러를 먼저 고르고 필요할 때만 도움을 얹는 순서를 강제하지 않는다.
+ */
+function SquadRoster({
+  squad,
+  jersey,
+  roster,
+  assistCandidateId,
+  disabled,
+  onScore,
+  onToggleAssist,
+}: {
+  squad: Squad;
+  jersey?: { label: string; colorHex: string };
+  roster: SquadMember[];
+  assistCandidateId?: string;
+  disabled: boolean;
+  onScore: (member: SquadMember) => void;
+  onToggleAssist: (member: SquadMember) => void;
+}) {
+  return (
+    <div>
+      <p className="mb-1.5">
+        <SquadLabel squad={squad} jersey={jersey} />
+      </p>
+      {roster.length === 0 ? (
+        <p className="text-[0.7rem] text-[var(--text-faint)]">
+          팀 분할 결과가 없습니다.
+        </p>
+      ) : (
+        <ul className="space-y-1">
+          {roster.map((m) => {
+            const isAssistCandidate = assistCandidateId === m.id;
+            return (
+              <li
+                key={m.id}
+                className={`flex items-center justify-between gap-1 rounded-lg px-1.5 py-1 text-[0.7rem] ${
+                  isAssistCandidate
+                    ? "bg-[var(--accent-tint)]"
+                    : "bg-[var(--surface)]"
+                }`}
+              >
+                <span className="truncate font-semibold">
+                  {m.name}
+                  {m.kind === "GUEST" && (
+                    <span className="ml-1 text-[var(--text-faint)]">
+                      (게스트)
+                    </span>
+                  )}
+                </span>
+                <span className="flex shrink-0 gap-1">
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onToggleAssist(m)}
+                    className={`rounded-md px-1.5 py-0.5 font-bold disabled:opacity-50 ${
+                      isAssistCandidate
+                        ? "bg-[var(--accent)] text-white"
+                        : "bg-[var(--surface-2)] text-[var(--text-muted)]"
+                    }`}
+                  >
+                    +1도움
+                  </button>
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() => onScore(m)}
+                    className="rounded-md bg-[var(--accent)] px-1.5 py-0.5 font-bold text-white disabled:opacity-50"
+                  >
+                    +1골
+                  </button>
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** 진행 중인 골 목록 — 잘못 누른 골은 취소(삭제)할 수 있다 */
+function GoalList({
+  items,
+  isLoading,
+  onDelete,
+}: {
+  items: Array<{
+    id: string;
+    squad: Squad;
+    scorer: GoalPerson;
+    assist: GoalPerson | null;
+  }>;
+  isLoading: boolean;
+  onDelete: (goalId: string) => void;
+}) {
+  if (isLoading) {
+    return (
+      <p className="text-[0.7rem] text-[var(--text-faint)]">
+        골 기록을 불러오는 중...
+      </p>
+    );
+  }
+  if (items.length === 0) {
+    return (
+      <p className="text-[0.7rem] text-[var(--text-faint)]">
+        아직 기록된 골이 없습니다.
+      </p>
+    );
+  }
+  return (
+    <ul className="space-y-1">
+      {items.map((g) => (
+        <li
+          key={g.id}
+          className="flex items-center justify-between gap-2 rounded-lg bg-[var(--surface)] px-2 py-1 text-[0.7rem]"
+        >
+          <span>
+            <span className="font-bold">{g.squad}팀</span> · {g.scorer.name}
+            {g.assist && (
+              <span className="text-[var(--text-faint)]">
+                {" "}
+                (도움 {g.assist.name})
+              </span>
+            )}
+          </span>
+          <button
+            type="button"
+            aria-label="이 골 취소"
+            onClick={() => onDelete(g.id)}
+            className="rounded-md p-1 text-[var(--rose)] hover:bg-[var(--rose-tint)]"
+          >
+            <Trash2 size={12} />
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -253,26 +461,5 @@ function SquadLabel({
       />
       {squad}팀
     </span>
-  );
-}
-
-function ScoreInput({
-  value,
-  onChange,
-}: {
-  value: number;
-  onChange: (n: number) => void;
-}) {
-  return (
-    <input
-      type="number"
-      min={0}
-      max={30}
-      value={value}
-      onChange={(e) =>
-        onChange(Math.max(0, Math.min(30, Number(e.target.value))))
-      }
-      className="w-14 rounded-lg border border-[var(--border)] bg-[var(--surface)] py-1 text-center text-sm font-bold tabular-nums"
-    />
   );
 }
