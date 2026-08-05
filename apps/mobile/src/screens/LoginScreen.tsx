@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { useNavigation, type NavigationProp } from "@react-navigation/native";
+import { Logo } from "../components/Logo";
 import { DEMO_CREDENTIALS, useLogin } from "../hooks/useAuth";
 import { OAUTH_ERROR_MESSAGES, startOAuthLogin } from "../hooks/useOAuth";
 import { extractErrorMessage } from "../lib/api";
@@ -56,7 +57,7 @@ export function LoginScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>MATCH MATE</Text>
+      <Logo width={200} />
       <Text style={styles.subtitle}>풋살팀 운영을 위한 워크스페이스</Text>
 
       <View style={styles.card}>
@@ -144,8 +145,12 @@ const styles = StyleSheet.create({
     padding: 20,
     backgroundColor: "#F7F7F5",
   },
-  title: { fontSize: 16, fontWeight: "800", marginBottom: 4 },
-  subtitle: { fontSize: 12, color: "#8A8A8A", marginBottom: 20 },
+  subtitle: {
+    fontSize: 12,
+    color: "#8A8A8A",
+    marginTop: 6,
+    marginBottom: 20,
+  },
   card: {
     width: "100%",
     maxWidth: 360,
