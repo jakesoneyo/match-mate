@@ -25,3 +25,10 @@ apps/api/src/generated/
 .env.*
 !.env*.example
 .env*
+
+# 학습팩 원본 — _portfolio-index/pdf/에 중앙 아카이브, 프로젝트 레포엔 커밋 안 함
+STUDY.md
+INTERVIEW.md
+INTERVIEW-2.md
+STUDY.pdf
+INTERVIEW.pdf
