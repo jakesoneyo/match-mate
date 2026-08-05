@@ -26,3 +26,10 @@ export const attendanceGridQuerySchema = z.object({
 export class AttendanceGridQueryDto extends createZodDto(
   attendanceGridQuerySchema,
 ) {}
+
+// F3-7 — 시즌 득점왕 랭킹. from/to 생략 시 팀 전체 기간(시즌 전체)을 집계한다
+export const goalRankingQuerySchema = z.object({
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+});
+export class GoalRankingQueryDto extends createZodDto(goalRankingQuerySchema) {}

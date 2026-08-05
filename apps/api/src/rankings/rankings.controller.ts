@@ -10,6 +10,7 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import {
   AttendanceGridQueryDto,
   AttendanceRankingQueryDto,
+  GoalRankingQueryDto,
   MomRankingQueryDto,
 } from './dto';
 import { RankingsService } from './rankings.service';
@@ -43,5 +44,14 @@ export class RankingsController {
     @Query() query: AttendanceGridQueryDto,
   ) {
     return this.rankings.attendanceGrid(user.teamId, query.year);
+  }
+
+  /** F3-7 — 시즌 득점왕 랭킹(득점 + 도움) */
+  @Get('goals')
+  goalRanking(
+    @CurrentUser() user: AuthUser,
+    @Query() query: GoalRankingQueryDto,
+  ) {
+    return this.rankings.goalRanking(user.teamId, query.from, query.to);
   }
 }

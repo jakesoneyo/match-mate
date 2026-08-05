@@ -159,6 +159,8 @@ model User {
   oauthAccounts OAuthAccount[]
   chatMessages  ChatMessage[]
   duesPayments  DuesPayment[]
+  scoredGoals   GameGoal[]        @relation("GoalScorerUser")
+  assistedGoals GameGoal[]        @relation("GoalAssistUser")
 
   @@index([teamId, role])
   @@index([teamId, position])
@@ -293,6 +295,8 @@ model MatchGuest {
   match      Match           @relation(fields: [matchId], references: [id], onDelete: Cascade)
   invitedBy  User            @relation(fields: [invitedById], references: [id], onDelete: Cascade)
   assignment TeamAssignment?
+  scoredGoals   GameGoal[]   @relation("GoalScorerGuest")
+  assistedGoals GameGoal[]   @relation("GoalAssistGuest")
 
   @@index([matchId])
   @@map("match_guests")
@@ -336,11 +340,42 @@ model BracketGame {
   /// 스코어는 자동 재배정하지 않고 관리자 재확인을 기다린다
   needsReview Boolean     @default(false)
 
-  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  match Match      @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  goals GameGoal[]
 
   @@unique([matchId, gameNo])
   @@index([matchId])
   @@map("bracket_games")
+}
+
+/// F3-7 — "+1 골" 태리 입력의 원장(GameGoal). 득점/도움을 남기면 그 게임의 GameGoal을
+/// squad별로 COUNT해 BracketGame.homeScore/awayScore를 다시 계산·반영한다(태리 UI가
+/// 쓰는 한 이 테이블이 스코어의 진실 공급원 — 숫자 직접입력 PUT 엔드포인트는 남겨두되
+/// 병행 사용 시 최신 반영값이 우선한다).
+model GameGoal {
+  id     String @id @default(uuid()) @db.Uuid
+  gameId String @db.Uuid
+  squad  Squad
+
+  /// 득점자 — 회원이거나 게스트이거나 정확히 하나(XOR). CHECK 제약은 수기 마이그레이션(5-1 컨벤션)
+  scorerUserId  String? @db.Uuid
+  scorerGuestId String? @db.Uuid
+  /// 도움은 선택이라 기존 XOR과 다르다 — 둘 다 NULL(무도움) 이거나 정확히 하나만 채워진다.
+  /// CHECK 제약도 그 문구 그대로("두 값이 동시에 채워지는 것만 금지") 수기 마이그레이션으로 건다.
+  assistUserId  String? @db.Uuid
+  assistGuestId String? @db.Uuid
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  game        BracketGame @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  scorerUser  User?       @relation("GoalScorerUser", fields: [scorerUserId], references: [id], onDelete: Cascade)
+  scorerGuest MatchGuest? @relation("GoalScorerGuest", fields: [scorerGuestId], references: [id], onDelete: Cascade)
+  assistUser  User?       @relation("GoalAssistUser", fields: [assistUserId], references: [id], onDelete: Cascade)
+  assistGuest MatchGuest? @relation("GoalAssistGuest", fields: [assistGuestId], references: [id], onDelete: Cascade)
+
+  @@index([gameId])
+  @@index([scorerUserId])
+  @@map("game_goals")
 }
 
 // ─────────────────────────── MOM ───────────────────────────

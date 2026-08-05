@@ -133,4 +133,58 @@ export class RankingsService {
       }),
     };
   }
+
+  /**
+   * F3-7 — 시즌 득점왕 랭킹. GameGoal을 scorerUserId 기준으로 COUNT하고, 같은 조건에서
+   * assistUserId COUNT를 곁들인다(기존 MOM/출석 랭킹과 동일하게 회원만 대상 — 게스트는
+   * 그 매치 스코어엔 들어가지만 시즌 랭킹 순위에는 없다). from/to 생략 시 팀 전체 기간을 본다.
+   */
+  async goalRanking(teamId: string, from?: string, to?: string) {
+    const kickoffAt =
+      from || to
+        ? {
+            ...(from ? { gte: new Date(from) } : {}),
+            ...(to ? { lte: new Date(to) } : {}),
+          }
+        : undefined;
+    const gameMatchFilter = { game: { match: { teamId, kickoffAt } } };
+
+    const [goalGroups, assistGroups] = await Promise.all([
+      this.prisma.gameGoal.groupBy({
+        by: ['scorerUserId'],
+        where: { ...gameMatchFilter, scorerUserId: { not: null } },
+        _count: { _all: true },
+      }),
+      this.prisma.gameGoal.groupBy({
+        by: ['assistUserId'],
+        where: { ...gameMatchFilter, assistUserId: { not: null } },
+        _count: { _all: true },
+      }),
+    ]);
+
+    const goalsByUser = new Map(
+      goalGroups.map((g) => [g.scorerUserId as string, g._count._all]),
+    );
+    const assistsByUser = new Map(
+      assistGroups.map((g) => [g.assistUserId as string, g._count._all]),
+    );
+    const userIds = new Set([...goalsByUser.keys(), ...assistsByUser.keys()]);
+
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: [...userIds] } },
+      select: { id: true, name: true },
+    });
+    const userById = new Map(users.map((u) => [u.id, u]));
+
+    const items = [...userIds]
+      .map((userId) => ({
+        user: userById.get(userId) ?? { id: userId, name: '' },
+        goals: goalsByUser.get(userId) ?? 0,
+        assists: assistsByUser.get(userId) ?? 0,
+      }))
+      .sort((a, b) => b.goals - a.goals || b.assists - a.assists)
+      .map((item, i) => ({ rank: i + 1, ...item }));
+
+    return { items };
+  }
 }
