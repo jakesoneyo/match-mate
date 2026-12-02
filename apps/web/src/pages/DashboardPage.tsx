@@ -15,6 +15,7 @@ import { useAuthStore } from "../stores/auth.store";
 
 export function DashboardPage() {
   const user = useAuthStore((s) => s.user);
+  const team = useAuthStore((s) => s.team);
   const { data: me } = useMe();
   const { data: matches, isLoading } = useMatchList();
 
@@ -38,7 +39,7 @@ export function DashboardPage() {
             안녕하세요, {user?.name ?? "선수"}님
           </h1>
           <p className="text-xs font-semibold tracking-wide text-[var(--accent)]">
-            ONE MORE STEP
+            {team?.name ?? "MATCH MATE"}
           </p>
         </div>
       </section>

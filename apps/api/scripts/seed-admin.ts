@@ -89,7 +89,7 @@ function kickoffOn(daysFromToday: number): Date {
 
 /** 데모 팀 채팅 샘플 — [작성자 인덱스(allPlayers), 몇 시간 전, 내용] */
 const CHAT_SAMPLES: Array<[number, number, string]> = [
-  [0, 120, '이번 주 토요일 경기 투표 부탁드려요!'],
+  [0, 120, '다음 경기 참석 투표 부탁드려요!'],
   [3, 119, '참석합니다 :)'],
   [5, 117, '저도 갑니다. 조끼 챙겨갈게요'],
   [8, 100, '다음 주는 구장이 어디예요?'],
@@ -98,7 +98,7 @@ const CHAT_SAMPLES: Array<[number, number, string]> = [
   [4, 79, '앱에서 결과 확인해보세요 ㅋㅋ'],
   [2, 30, '골키퍼 장갑 새로 샀어요'],
   [6, 29, '오 기대되네요'],
-  [0, 5, '내일 경기 비 예보 있어요. 우천 시 공지 드릴게요'],
+  [0, 5, '경기 날 비 예보가 있어요. 우천 시 공지 드릴게요'],
 ];
 
 const DEFAULT_JERSEYS = [

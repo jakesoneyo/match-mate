@@ -1,30 +1,34 @@
 /**
- * 팀 크레스트 — mockup(`design/mockup-variant-a.html#crest-svg`)의 플레이스홀더 배지를
- * 그대로 컴포넌트화했다. 실제 로고 파일이 없으므로 DESIGN.md 지침대로 이 임시 배지를 쓴다.
- * 링+방패+"O·M·S" 모노그램 + 아크 텍스트(팀명/슬로건) 구성. 크기만 다르게 재사용한다.
+ * 팀 크레스트 — mockup(`design/mockup-variant-a.html#crest-svg`)의 방패 구조는 그대로 두되,
+ * 팀 이름은 로고 파일 없이 실제 소속 팀(useAuthStore)에서 읽어 매 팀마다 다르게 렌더한다.
+ * 링+방패+이니셜 모노그램 + 아크 텍스트(팀명) 구성. 크기만 다르게 재사용한다.
  */
+import { useAuthStore } from "../stores/auth.store";
+
 interface CrestSvgProps {
   size?: number;
   className?: string;
 }
 
+/** 팀명에서 모노그램 이니셜 3글자를 뽑는다 — "한발더FC" → "한·발·더" */
+function initialsOf(teamName: string) {
+  return teamName.slice(0, 3).split("").join("·");
+}
+
 export function CrestSvg({ size = 84, className }: CrestSvgProps) {
+  const teamName = useAuthStore((s) => s.team?.name) ?? "MATCH MATE";
+
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 200 200"
       role="img"
-      aria-label="한발더FC 팀 배지 (임시)"
+      aria-label={`${teamName} 팀 배지`}
       className={className}
     >
       <defs>
         <path id="crestArcTop" d="M38,104 A62,62 0 0 1 162,104" fill="none" />
-        <path
-          id="crestArcBottom"
-          d="M158,124 A62,62 0 0 1 42,124"
-          fill="none"
-        />
       </defs>
       <circle
         cx="100"
@@ -58,7 +62,7 @@ export function CrestSvg({ size = 84, className }: CrestSvgProps) {
         textAnchor="middle"
       >
         <tspan x="100" y="107">
-          O·M·S
+          {initialsOf(teamName)}
         </tspan>
       </text>
       <text
@@ -68,17 +72,7 @@ export function CrestSvg({ size = 84, className }: CrestSvgProps) {
         fill="var(--accent)"
       >
         <textPath href="#crestArcTop" startOffset="50%" textAnchor="middle">
-          한발더FC
-        </textPath>
-      </text>
-      <text
-        fontSize="9"
-        fontWeight="700"
-        letterSpacing="3"
-        fill="var(--text-faint)"
-      >
-        <textPath href="#crestArcBottom" startOffset="50%" textAnchor="middle">
-          ONE MORE STEP
+          {teamName}
         </textPath>
       </text>
     </svg>
