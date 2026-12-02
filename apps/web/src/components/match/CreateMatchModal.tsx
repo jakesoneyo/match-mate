@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { useCreateMatch } from "../../hooks/useMatches";
+import { useModalDismiss } from "../../hooks/useModalDismiss";
 import { useTeamSettings } from "../../hooks/useTeam";
 import { extractErrorMessage } from "../../lib/api";
 
@@ -36,8 +37,13 @@ export function CreateMatchModal({ onClose }: { onClose: () => void }) {
     );
   }
 
+  const dismiss = useModalDismiss(onClose);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+    <div
+      {...dismiss}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+    >
       <div className="w-full max-w-sm rounded-2xl bg-[var(--surface)] p-5 shadow-xl">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-base font-bold">새 매치 만들기</h2>

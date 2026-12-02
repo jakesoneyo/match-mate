@@ -5,6 +5,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { useCreateAppFeedback } from "../hooks/useAppFeedback";
+import { useModalDismiss } from "../hooks/useModalDismiss";
 import { extractErrorMessage } from "../lib/api";
 
 export function AppFeedbackModal({ onClose }: { onClose: () => void }) {
@@ -18,8 +19,13 @@ export function AppFeedbackModal({ onClose }: { onClose: () => void }) {
     mutate({ content: content.trim() }, { onSuccess: () => setDone(true) });
   }
 
+  const dismiss = useModalDismiss(onClose);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+    <div
+      {...dismiss}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+    >
       <div className="w-full max-w-sm rounded-2xl bg-[var(--surface)] p-5 shadow-xl">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-base font-bold">앱에 대한 의견 보내기</h2>
