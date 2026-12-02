@@ -61,8 +61,45 @@ import { computeMomVoterHash } from '../src/common/mom-hash.util';
 const BCRYPT_COST = 10;
 const DEMO_INVITE_CODE = 'DEMO0000';
 const DEMO_TEAM_NAME = 'MATCH MATE 데모팀';
-const SPLIT_SEED = 20260803;
-const BRACKET_SEED = 20260803001;
+
+/**
+ * 지난 매치 설정 — 날짜는 시드 실행 시각 기준 상대값이라(`daysAgo`) 언제 돌려도 목록 기본 윈도우
+ * (오늘 ±30일)와 랭킹 윈도우(90일) 안에 들어온다. 절대 날짜를 박으면 시간이 지나 화면이 비어 버린다.
+ * absentMod: 인덱스가 이 값으로 나눠떨어지는 팀원은 불참(출석률에 변화를 주기 위함).
+ */
+const PAST_MATCHES = [
+  { daysAgo: 1, seed: 20261201, absentMod: 7, momIdx: 1, secondIdx: 4 },
+  { daysAgo: 8, seed: 20261124, absentMod: 5, momIdx: 3, secondIdx: 6 },
+  { daysAgo: 15, seed: 20261117, absentMod: 6, momIdx: 5, secondIdx: 2 },
+  { daysAgo: 22, seed: 20261110, absentMod: 9, momIdx: 2, secondIdx: 7 },
+];
+
+/** 오늘(UTC 날짜) 기준 N일 뒤 20:00 KST(=11:00 UTC) 킥오프 */
+function kickoffOn(daysFromToday: number): Date {
+  const now = new Date();
+  return new Date(
+    Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate() + daysFromToday,
+      11,
+    ),
+  );
+}
+
+/** 데모 팀 채팅 샘플 — [작성자 인덱스(allPlayers), 몇 시간 전, 내용] */
+const CHAT_SAMPLES: Array<[number, number, string]> = [
+  [0, 120, '이번 주 토요일 경기 투표 부탁드려요!'],
+  [3, 119, '참석합니다 :)'],
+  [5, 117, '저도 갑니다. 조끼 챙겨갈게요'],
+  [8, 100, '다음 주는 구장이 어디예요?'],
+  [0, 99, '한강풋살파크 그대로입니다'],
+  [11, 80, '지난 경기 MOM 누구였죠? 궁금해요'],
+  [4, 79, '앱에서 결과 확인해보세요 ㅋㅋ'],
+  [2, 30, '골키퍼 장갑 새로 샀어요'],
+  [6, 29, '오 기대되네요'],
+  [0, 5, '내일 경기 비 예보 있어요. 우천 시 공지 드릴게요'],
+];
 
 const DEFAULT_JERSEYS = [
   { squad: 'A' as const, label: '주황', colorHex: '#F97316' },
@@ -206,9 +243,12 @@ async function main() {
     const allPlayers = [admin, ...members];
     console.log(`[seed] 팀원 ${allPlayers.length}명 생성 완료`);
 
-    await seedPastMatch(prisma, team, allPlayers, momSecret);
+    for (const cfg of PAST_MATCHES) {
+      await seedPastMatch(prisma, team, allPlayers, momSecret, cfg);
+    }
     await seedUpcomingMatch(prisma, team, allPlayers);
-    await seedNextWeekMatch(prisma, team);
+    await seedNextWeekMatch(prisma, team, allPlayers);
+    await seedChat(prisma, team, allPlayers);
     await seedFeedback(prisma, team, admin.id);
     await seedDues(prisma, team, allPlayers);
 
@@ -228,10 +268,20 @@ async function seedPastMatch(
     position: 'PIVO' | 'ALA' | 'FIXO' | 'GOLEIRO';
   }>,
   momSecret: string,
+  cfg: (typeof PAST_MATCHES)[number],
 ) {
-  console.log('[seed] 지난 매치(분할·대진·MOM 완료) 생성 중...');
-  const kickoffAt = new Date(Date.now() - 8 * 86_400_000);
+  console.log(
+    `[seed] 지난 매치(${cfg.daysAgo}일 전, 분할·대진·MOM 완료) 생성 중...`,
+  );
+  const SPLIT_SEED = cfg.seed;
+  const BRACKET_SEED = cfg.seed * 1000 + 1;
+  const kickoffAt = kickoffOn(-cfg.daysAgo);
   const endedAt = new Date(kickoffAt.getTime() + 2 * 3_600_000);
+
+  // 첫 인덱스(admin)는 항상 참석 — 데모 계정 화면이 빈 채로 시작하지 않게
+  const absent = allPlayers.filter((_, i) => i > 0 && i % cfg.absentMod === 0);
+  const absentIds = new Set(absent.map((p) => p.id));
+  const attendees = allPlayers.filter((p) => !absentIds.has(p.id));
 
   const match = await prisma.match.create({
     data: {
@@ -253,22 +303,26 @@ async function seedPastMatch(
     data: allPlayers.map((p) => ({
       matchId: match.id,
       userId: p.id,
-      status: 'GOING' as const,
+      status: absentIds.has(p.id) ? ('NOT_GOING' as const) : ('GOING' as const),
       guestCount: 0,
     })),
   });
+  // 참석자 중 일부는 지각(킥오프 +10분) — 지각 집계가 0으로만 보이지 않게
   await prisma.attendanceCheck.createMany({
-    data: allPlayers.map((p) => ({
-      matchId: match.id,
-      userId: p.id,
-      checkedAt: kickoffAt,
-      isLate: false,
-      source: 'SELF' as const,
-    })),
+    data: attendees.map((p, i) => {
+      const isLate = i % 6 === 5;
+      return {
+        matchId: match.id,
+        userId: p.id,
+        checkedAt: new Date(kickoffAt.getTime() + (isLate ? 10 * 60_000 : 0)),
+        isLate,
+        source: 'SELF' as const,
+      };
+    }),
   });
 
   // ── 밸런스 팀 분할(순수 함수 그대로 재사용 — 서비스 계층을 거치지 않고 결과만 저장) ──
-  const splitPlayers = allPlayers.map((p) => ({
+  const splitPlayers = attendees.map((p) => ({
     id: p.id,
     kind: 'USER' as const,
     name: p.name,
@@ -303,13 +357,19 @@ async function seedPastMatch(
     (typeof shuffledSquads)[number],
     (typeof shuffledSquads)[number],
   ] = [shuffledSquads[0], shuffledSquads[1]];
-  const sampleScores: Array<[number, number]> = [
+  const baseScores: Array<[number, number]> = [
     [3, 2],
     [1, 2],
     [2, 2],
     [4, 1],
     [2, 3],
     [1, 1],
+  ];
+  // 매치마다 결과가 달라 보이게 점수표를 돌린다
+  const shift = cfg.daysAgo % baseScores.length;
+  const sampleScores = [
+    ...baseScores.slice(shift),
+    ...baseScores.slice(0, shift),
   ];
   let results: PlayedGame[] = [];
   for (const [homeScore, awayScore] of sampleScores) {
@@ -328,6 +388,9 @@ async function seedPastMatch(
       },
     ];
   }
+  const squadMembers = new Map(
+    split.squads.map((sq) => [sq.squad, sq.members.map((m) => m.id)]),
+  );
   await prisma.bracketGame.createMany({
     data: results.map((g) => ({
       matchId: match.id,
@@ -346,13 +409,50 @@ async function seedPastMatch(
     })),
   });
 
+  // 득점/도움 원장 — 스코어(homeScore/awayScore)가 GameGoal COUNT와 어긋나지 않게 같은 값에서 생성한다
+  const savedGames = await prisma.bracketGame.findMany({
+    where: { matchId: match.id },
+  });
+  const goalRng = mulberry32(BRACKET_SEED + 7);
+  const goals = savedGames.flatMap((g) =>
+    (
+      [
+        [g.squadHome, g.homeScore ?? 0],
+        [g.squadAway, g.awayScore ?? 0],
+      ] as const
+    ).flatMap(([squad, count]) => {
+      const roster = squadMembers.get(squad) ?? [];
+      return Array.from({ length: count }, () => {
+        const scorer = roster[Math.floor(goalRng() * roster.length)];
+        const others = roster.filter((id) => id !== scorer);
+        const assist =
+          goalRng() < 0.6
+            ? others[Math.floor(goalRng() * others.length)]
+            : null;
+        return {
+          gameId: g.id,
+          squad,
+          scorerUserId: scorer,
+          assistUserId: assist,
+        };
+      });
+    }),
+  );
+  await prisma.gameGoal.createMany({ data: goals });
+
   // ── MOM 익명 투표 18표 + 개봉 완료(명확한 1위 — 공동 수상 케이스는 테스트가 이미 커버) ──
-  const votePlan = buildVotePlan(allPlayers.length, 1, 7, 4, 5);
+  const votePlan = buildVotePlan(
+    attendees.length,
+    cfg.momIdx,
+    7,
+    cfg.secondIdx,
+    5,
+  );
   await prisma.momVote.createMany({
-    data: allPlayers.map((voter, i) => ({
+    data: attendees.map((voter, i) => ({
       matchId: match.id,
       voterHash: computeMomVoterHash(momSecret, match.id, voter.id),
-      targetId: allPlayers[votePlan[i]].id,
+      targetId: attendees[votePlan[i]].id,
     })),
   });
 
@@ -372,7 +472,7 @@ async function seedPastMatch(
     data: winnerIndexes.map((idx) => ({
       matchId: match.id,
       teamId: team.id,
-      userId: allPlayers[idx].id,
+      userId: attendees[idx].id,
       voteCount: maxVoteCount,
       awardedAt: momRevealedAt,
     })),
@@ -389,7 +489,7 @@ async function seedUpcomingMatch(
   allPlayers: Array<{ id: string }>,
 ) {
   console.log('[seed] 다가오는 매치(투표 일부) 생성 중...');
-  const kickoffAt = new Date(Date.now() + 2 * 86_400_000);
+  const kickoffAt = kickoffOn(2);
   const match = await prisma.match.create({
     data: {
       teamId: team.id,
@@ -428,15 +528,43 @@ async function seedUpcomingMatch(
   });
 }
 
-async function seedNextWeekMatch(prisma: PrismaClient, team: { id: string }) {
-  console.log('[seed] 다음 주 매치(투표 0건) 생성 중...');
-  await prisma.match.create({
+async function seedNextWeekMatch(
+  prisma: PrismaClient,
+  team: { id: string },
+  allPlayers: Array<{ id: string }>,
+) {
+  console.log('[seed] 다음 주 매치(투표 소수) 생성 중...');
+  const match = await prisma.match.create({
     data: {
       teamId: team.id,
-      kickoffAt: new Date(Date.now() + 9 * 86_400_000),
+      kickoffAt: kickoffOn(9),
       status: 'SCHEDULED',
       venueName: '한강풋살파크',
     },
+  });
+  await prisma.attendanceVote.createMany({
+    data: allPlayers.slice(0, 4).map((p) => ({
+      matchId: match.id,
+      userId: p.id,
+      status: 'GOING' as const,
+      guestCount: 0,
+    })),
+  });
+}
+
+async function seedChat(
+  prisma: PrismaClient,
+  team: { id: string },
+  allPlayers: Array<{ id: string }>,
+) {
+  console.log('[seed] 채팅 샘플 생성 중...');
+  await prisma.chatMessage.createMany({
+    data: CHAT_SAMPLES.map(([authorIdx, hoursAgo, content]) => ({
+      teamId: team.id,
+      authorId: allPlayers[authorIdx].id,
+      content,
+      createdAt: new Date(Date.now() - hoursAgo * 3_600_000),
+    })),
   });
 }
 
