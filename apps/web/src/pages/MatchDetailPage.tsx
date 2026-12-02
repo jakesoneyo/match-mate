@@ -62,7 +62,7 @@ export function MatchDetailPage() {
       <TeamSplitPanel
         matchId={board.match.id}
         board={board}
-        isAdmin={isAdmin}
+        isAdmin={isAdmin && board.match.status !== "FINISHED"}
       />
       <BracketPanel matchId={board.match.id} board={board} isAdmin={isAdmin} />
       <MomPanel matchId={board.match.id} board={board} />

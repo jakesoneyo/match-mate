@@ -32,6 +32,9 @@ export function AttendancePanel({
   );
 
   const { counts } = board.attendance;
+  // 서버도 종료된 매치의 투표를 거부한다 — 버튼을 미리 막아 에러 왕복을 없앤다
+  const voteClosed =
+    board.match.status === "FINISHED" || board.match.status === "CANCELED";
 
   function submitVote() {
     vote.mutate({ status: draftStatus, guestCount: draftGuests });
@@ -119,10 +122,14 @@ export function AttendancePanel({
         <button
           type="button"
           onClick={submitVote}
-          disabled={vote.isPending}
+          disabled={vote.isPending || voteClosed}
           className="w-full rounded-lg bg-[var(--text)] py-2 text-xs font-bold text-[var(--bg)] disabled:opacity-50"
         >
-          {vote.isPending ? "반영 중..." : "투표 반영"}
+          {voteClosed
+            ? "투표 마감"
+            : vote.isPending
+              ? "반영 중..."
+              : "투표 반영"}
         </button>
       </div>
 
